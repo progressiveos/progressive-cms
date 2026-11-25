@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError, apiGet, apiPost } from "../../api/client.js";
-import { Button, Field, Input, Select, Textarea } from "../../design/ui.js";
+import { useAuth } from "../../auth/AuthContext.js";
+import { Button, Field, Icon, Input, Select, Textarea } from "../../design/ui.js";
 import { errorText, t } from "../../i18n/index.js";
 import { useRoute } from "../../layout/router.js";
 
@@ -42,13 +43,23 @@ interface Receipt {
 
 export function AdminPrivacyScreen() {
   const route = useRoute();
-  const [target, setTarget] = useState<Target>(() => {
-    const entity = route.query.get("entity");
-    return {
-      entity: entity === "quiz_run" || entity === "lead" ? entity : "submission",
-      id: route.query.get("id") ?? "",
-    };
-  });
+  const entity = route.query.get("entity");
+  const target: Target = {
+    entity: entity === "quiz_run" || entity === "lead" ? entity : "submission",
+    id: route.query.get("id") ?? "",
+  };
+  return <PrivacyWorkspace key={`${target.entity}:${target.id}`} initialTarget={target} />;
+}
+
+const RECORDS = {
+  submission: { path: "submissions", permission: "interactions.read" },
+  quiz_run: { path: "quiz-runs", permission: "interactions.read" },
+  lead: { path: "leads", permission: "leads.read" },
+} as const;
+
+function PrivacyWorkspace(props: { readonly initialTarget: Target }) {
+  const auth = useAuth();
+  const [target, setTarget] = useState(props.initialTarget);
   const [action, setAction] = useState<Action>("block");
   const [cells, setCells] = useState<Cell[]>([]);
   const [correctionEntity, setCorrectionEntity] = useState<"submission" | "quiz_run" | null>(null);
@@ -60,9 +71,20 @@ export function AdminPrivacyScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [evidence, setEvidence] = useState("");
+  const records = RECORDS[target.entity];
+  const canBrowse = auth.can(records.permission);
+  const canLoadFields = canBrowse && auth.can("interactions.read");
+  const cleanedTarget = { ...target, id: target.id.trim() };
   const invalidate = () => {
     setPreview(null);
     setRequestId(crypto.randomUUID());
+  };
+  const selectTarget = (next: Target) => {
+    setTarget(next);
+    setCorrectionEntity(null);
+    setCells([]);
+    setError(null);
+    invalidate();
   };
   const perform = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -82,7 +104,7 @@ export function AdminPrivacyScreen() {
     }
   };
   const loadFields = async () => {
-    let source: Target = target;
+    let source: Target = cleanedTarget;
     if (source.entity === "lead") {
       const lead = await apiGet<{ source_type: string; source_id: string }>(
         `/interactions/leads/${encodeURIComponent(source.id)}`,
@@ -123,13 +145,13 @@ export function AdminPrivacyScreen() {
     invalidate();
   };
   const operation = () => {
-    if (action !== "rectify") return { target, action };
+    if (action !== "rectify") return { target: cleanedTarget, action };
     if (correctionEntity === null) throw new Error(t("privacy.load_first"));
     const entries = cells.map(
       (cell) => [cell.key, cell.json ? (JSON.parse(cell.value) as unknown) : cell.value] as const,
     );
     return {
-      target,
+      target: cleanedTarget,
       action,
       correction:
         correctionEntity === "submission"
@@ -139,22 +161,22 @@ export function AdminPrivacyScreen() {
   };
   return (
     <div className="pcms-workspace">
-      <h1>{t("privacy.title")}</h1>
+      <h1>
+        <Icon name="access" /> {t("privacy.title")}
+      </h1>
       <p>{t("privacy.explanation")}</p>
       {error ? (
         <p role="alert" className="pcms-field__error">
           {error}
         </p>
       ) : null}
+      <h2>{t("privacy.choose_record")}</h2>
       <Field label={t("privacy.entity")}>
         <Select
           disabled={busy}
           value={target.entity}
           onChange={(event) => {
-            setTarget({ ...target, entity: event.target.value as Target["entity"] });
-            setCorrectionEntity(null);
-            setCells([]);
-            invalidate();
+            selectTarget({ id: "", entity: event.target.value as Target["entity"] });
           }}
         >
           <option value="submission">{t("privacy.submission")}</option>
@@ -162,18 +184,27 @@ export function AdminPrivacyScreen() {
           <option value="lead">{t("privacy.lead")}</option>
         </Select>
       </Field>
-      <Field label={t("privacy.record_id")}>
+      {canBrowse ? (
+        <p>
+          <a href={`#/interactions/${records.path}`}>{t(`privacy.browse_${target.entity}`)}</a>{" "}
+          {t("privacy.browse_hint")}
+        </p>
+      ) : (
+        <p className="pcms-field__hint">{t("privacy.browse_denied")}</p>
+      )}
+      <Field label={t("privacy.record_id")} hint={t("privacy.record_id_hint")} required>
         <Input
           disabled={busy}
+          required
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          autoComplete="off"
           value={target.id}
-          onChange={(event) => {
-            setTarget({ ...target, id: event.target.value });
-            setCorrectionEntity(null);
-            setCells([]);
-            invalidate();
-          }}
+          onChange={(event) => selectTarget({ ...target, id: event.target.value })}
         />
       </Field>
+      <h2>{t("privacy.choose_action")}</h2>
       <Field label={t("privacy.action")}>
         <Select
           disabled={busy}
@@ -192,7 +223,10 @@ export function AdminPrivacyScreen() {
       </Field>
       {action === "rectify" ? (
         <section>
-          <Button disabled={busy || !target.id} onClick={() => void perform(loadFields)}>
+          <Button
+            disabled={busy || !canLoadFields || !cleanedTarget.id}
+            onClick={() => void perform(loadFields)}
+          >
             {t("privacy.load_fields")}
           </Button>
           <p className="pcms-field__hint">{t("privacy.correct_hint")}</p>
@@ -225,8 +259,10 @@ export function AdminPrivacyScreen() {
           onChange={(event) => setRequestRef(event.target.value)}
         />
       </Field>
+      <h2>{t("privacy.review")}</h2>
+      <p className="pcms-field__hint">{t("privacy.review_hint")}</p>
       <Button
-        disabled={busy || !target.id}
+        disabled={busy || !cleanedTarget.id || (action === "rectify" && correctionEntity === null)}
         onClick={() =>
           void perform(async () =>
             setPreview(await apiPost<Preview>("/interactions/privacy/preview", operation())),
@@ -238,7 +274,10 @@ export function AdminPrivacyScreen() {
       {preview ? (
         <section aria-label={t("privacy.preview")}>
           <p>
-            {preview.source.entity}: {preview.source.id}
+            {t("privacy.preview_source", {
+              type: t(`privacy.${preview.source.entity}`),
+              id: preview.source.id,
+            })}
           </p>
           <p>
             {t("privacy.local_counts", {
@@ -283,6 +322,7 @@ export function AdminPrivacyScreen() {
                 });
                 setReceipt(result);
                 setCaseId(result.case_id);
+                setEvidence("");
                 setPreview(null);
               })
             }
@@ -292,17 +332,19 @@ export function AdminPrivacyScreen() {
         </section>
       ) : null}
       <hr />
+      <h2>{t("privacy.result")}</h2>
       <Field label={t("privacy.case_id")}>
         <Input disabled={busy} value={caseId} onChange={(event) => setCaseId(event.target.value)} />
       </Field>
       <Button
         disabled={busy || !caseId}
         onClick={() =>
-          void perform(async () =>
+          void perform(async () => {
             setReceipt(
               await apiGet<Receipt>(`/interactions/privacy/cases/${encodeURIComponent(caseId)}`),
-            ),
-          )
+            );
+            setEvidence("");
+          })
         }
       >
         {t("privacy.open_case")}

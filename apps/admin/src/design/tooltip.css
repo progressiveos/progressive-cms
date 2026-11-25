@@ -1,0 +1,66 @@
+.pcms-tooltip.pcms-tooltip--hoverable {
+  pointer-events: auto;
+  max-width: min(20rem, calc(100vw - 16px));
+  overflow-wrap: anywhere;
+}
+
+/* The pointer can cross the gap between the trigger and its tooltip. */
+.pcms-tooltip--hoverable::before {
+  content: "";
+  position: absolute;
+}
+
+.pcms-tooltip--hoverable[data-placement="top"]::before,
+.pcms-tooltip--hoverable[data-placement="bottom"]::before {
+  inset-inline: 0;
+  block-size: 9px;
+}
+
+.pcms-tooltip--hoverable[data-placement="left"]::before,
+.pcms-tooltip--hoverable[data-placement="right"]::before {
+  inset-block: 0;
+  inline-size: 9px;
+}
+
+.pcms-tooltip--hoverable[data-placement="top"]::before {
+  top: 100%;
+}
+
+.pcms-tooltip--hoverable[data-placement="bottom"]::before {
+  bottom: 100%;
+}
+
+.pcms-tooltip--hoverable[data-placement="left"]::before {
+  left: 100%;
+}
+
+.pcms-tooltip--hoverable[data-placement="right"]::before {
+  right: 100%;
+}
+
+.pcms-tooltip-anchor--disabled :disabled {
+  pointer-events: none;
+}
+
+.pcms-tooltip-anchor--disabled {
+  cursor: not-allowed;
+}
+
+.pcms-tooltip-anchor--disabled:focus-visible {
+  outline: 2px solid var(--pcms-admin-focus);
+  outline-offset: 2px;
+}
+
+.pcms-iconbtn.pcms-inline-help {
+  flex: none;
+  inline-size: 28px;
+  block-size: 28px;
+  color: var(--pcms-admin-text-secondary);
+}
+
+@media (pointer: coarse) {
+  .pcms-iconbtn.pcms-inline-help {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+}

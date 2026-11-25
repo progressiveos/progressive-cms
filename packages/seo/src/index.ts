@@ -40,6 +40,7 @@ export {
   parseSeoMediaRef,
   parseSeoRobotsPolicy,
   type SeoDocument,
+  type SeoAuthor,
   type SeoMediaRef,
   type SeoRobotsPolicy,
   STRUCTURED_DATA_TYPE_HINTS,

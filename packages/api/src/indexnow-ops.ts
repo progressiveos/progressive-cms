@@ -7,7 +7,7 @@
 // replays history).
 
 import { recordSecurityEvent } from "@pcms/auth";
-import { newStableId } from "@pcms/core";
+import { type DbClient, newStableId } from "@pcms/core";
 import { localizedRoutePath } from "@pcms/routing";
 import {
   DEFAULT_INDEXNOW_SETTINGS,
@@ -84,19 +84,6 @@ async function loadRow(
     generation: row.settings_generation,
     status: statusFrom(row),
   };
-}
-
-async function saveStatus(
-  app: ApplicationServices,
-  siteKey: string,
-  patch: Partial<IndexNowStatusSnapshot>,
-): Promise<void> {
-  await app.pool.query(
-    `UPDATE seo_indexnow_settings
-     SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{status}', $2::jsonb, true)
-     WHERE site_key = $1`,
-    [siteKey, JSON.stringify(patch)],
-  );
 }
 
 async function primaryHost(app: ApplicationServices): Promise<string | null> {
@@ -230,7 +217,6 @@ export async function saveIndexNowSettingsOp(
          VALUES ($1, $2, $3, 'verification') ON CONFLICT (site_key, url) DO NOTHING`,
         [newStableId(), app.defaultSiteKey, url],
       );
-      await enqueueFlush(tx, app.defaultSiteKey);
     }
     return row.settings_generation;
   });
@@ -252,20 +238,25 @@ export async function saveIndexNowSettingsOp(
   return { generation, keyFileUrl: wire.keyFileUrl };
 }
 
-function enqueueFlush(
-  executor: { query(sql: string, params?: readonly unknown[]): Promise<unknown> },
-  siteKey: string,
-): Promise<void> {
-  // Idempotent per site: duplicate pending flushes collapse (jobs dedupe on
-  // the idempotency key while one is queued; a completed one re-enqueues).
-  return executor
-    .query(
-      `INSERT INTO jobs (id, type, payload, run_at, idempotency_key, max_attempts, origin)
-       VALUES ($1, 'seo.indexnow.flush', $2::jsonb, now(), $3, 3, 'worker')
-       ON CONFLICT DO NOTHING`,
-      [newStableId(), JSON.stringify({ siteKey }), `seo.indexnow.flush:${siteKey}`],
-    )
-    .then(() => undefined);
+/** Reconcile the durable queue on worker startup and polling. The recurring
+ * job lock covers PENDING/RUNNING jobs, including legacy flush jobs. */
+export async function scheduleIndexNowFlush(app: ApplicationServices): Promise<void> {
+  if (!environmentAllowsIndexing(app.seoEnvironment)) return;
+  const due = await app.pool.query(
+    `SELECT 1 FROM seo_indexnow_pending AS pending
+     JOIN seo_indexnow_settings AS config USING (site_key)
+     WHERE pending.site_key = $1 AND pending.not_before <= now()
+       AND config.settings->>'enabled' = 'true' AND config.settings->>'key' IS NOT NULL
+     LIMIT 1`,
+    [app.defaultSiteKey],
+  );
+  if (due.rows.length === 0 || (await primaryHost(app)) === null) return;
+  await app.jobs.enqueueRecurring({
+    type: "seo.indexnow.flush",
+    payload: { siteKey: app.defaultSiteKey },
+    maxAttempts: 3,
+    origin: "worker",
+  });
 }
 
 /** Publication event → pending notifications (planner; spec §8–§10).
@@ -294,10 +285,9 @@ export async function planIndexNowForPublicationEvent(
     await app.pool.query(
       `INSERT INTO seo_indexnow_pending (id, site_key, url, reason)
        VALUES ($1, $2, $3, $4)
-       ON CONFLICT (site_key, url) DO UPDATE SET queued_at = now()`,
+       ON CONFLICT (site_key, url) DO UPDATE SET queued_at = now(), attempts = 0`,
       [newStableId(), app.defaultSiteKey, url, reason],
     );
-    await enqueueFlush(app.pool, app.defaultSiteKey);
   };
 
   if (event.eventType.endsWith("RouteChanged")) {
@@ -432,114 +422,136 @@ export async function checkIndexNowOp(
        VALUES ($1, $2, $3, 'verification') ON CONFLICT (site_key, url) DO UPDATE SET queued_at = now()`,
       [newStableId(), app.defaultSiteKey, url],
     );
-    await enqueueFlush(app.pool, app.defaultSiteKey);
     queued = true;
   }
   return { queued, checks: status.checks.map(({ code, ok }) => ({ code, ok })) };
 }
 
-/** Worker flush job (spec §14/§18/§21): disabled sites are a no-op (pending
- * preserved but never delivered — and disable already cancelled the queue),
- * the global noindex environment suppresses delivery, batches are
- * per-host/deduped, the key is resolved at send time. */
+const DELIVERY_BACKOFF_MS = 5 * 60_000;
+const MAX_RATE_LIMIT_BACKOFF_MS = 24 * 60 * 60_000;
+
+function rateLimitDelay(retryAfter: string | null): number {
+  if (retryAfter === null) return DELIVERY_BACKOFF_MS;
+  const delay = /^\d+$/.test(retryAfter)
+    ? Number(retryAfter) * 1000
+    : Date.parse(retryAfter) - Date.now();
+  if (Number.isNaN(delay)) return DELIVERY_BACKOFF_MS;
+  return Math.min(Math.max(1000, delay), MAX_RATE_LIMIT_BACKOFF_MS);
+}
+
+interface PendingRow extends Record<string, unknown> {
+  readonly id: string;
+  readonly url: string;
+  readonly queued_at: string;
+}
+
+async function deleteSnapshot(tx: DbClient, pending: readonly PendingRow[]): Promise<void> {
+  if (pending.length === 0) return;
+  // A publication can refresh the same URL while the HTTP request is in flight.
+  await tx.query(
+    `DELETE FROM seo_indexnow_pending AS pending
+     USING unnest($1::uuid[], $2::timestamptz[]) AS sent(id, queued_at)
+     WHERE pending.id = sent.id AND pending.queued_at = sent.queued_at`,
+    [pending.map((row) => row.id), pending.map((row) => row.queued_at)],
+  );
+}
+
+/** Worker flush job (spec §14/§18/§21). Resolve the current key at send time. */
 export async function deliverIndexNowPending(app: ApplicationServices): Promise<void> {
   const { settings } = await loadRow(app);
-  if (!settings.enabled || settings.key === null) return; // suppressed: zero outbound
-  if (!environmentAllowsIndexing(app.seoEnvironment)) return; // spec §11
+  if (!settings.enabled || settings.key === null) return;
+  if (!environmentAllowsIndexing(app.seoEnvironment)) return;
   const host = await primaryHost(app);
   if (host === null) return;
-  const due = await app.pool.query<{ id: string; url: string }>(
-    `SELECT id, url FROM seo_indexnow_pending
+  const due = await app.pool.query<PendingRow>(
+    `SELECT id, url, queued_at::text FROM seo_indexnow_pending
      WHERE site_key = $1 AND not_before <= now()
-     ORDER BY queued_at
+     ORDER BY queued_at, id
      LIMIT $2`,
     [app.defaultSiteKey, INDEXNOW_BATCH_LIMIT],
   );
   if (due.rows.length === 0) return;
-  const urls = [...new Set(due.rows.map((row) => row.url))].filter(
-    (url) => indexNowUrlIssue(url, host) === null,
-  );
-  if (urls.length === 0) {
-    await app.pool.query("DELETE FROM seo_indexnow_pending WHERE id = ANY($1::uuid[])", [
-      due.rows.map((row) => row.id),
-    ]);
+  const valid = due.rows.filter((row) => indexNowUrlIssue(row.url, host) === null);
+  const invalid = due.rows.filter((row) => indexNowUrlIssue(row.url, host) !== null);
+  if (valid.length === 0) {
+    await deleteSnapshot(app.pool, invalid);
     return;
   }
-  const attemptAt = (delayMs: number): string => new Date(Date.now() + delayMs).toISOString();
-  const requeue = async (ids: readonly string[], delayMs: number): Promise<void> => {
-    for (const id of ids) {
-      await app.pool.query(
-        `UPDATE seo_indexnow_pending
-         SET not_before = $2, attempts = attempts + 1
-         WHERE id = $1 AND attempts < $3`,
-        [id, attemptAt(delayMs), INDEXNOW_MAX_ATTEMPTS],
-      );
-      // Bounded retry: past the cap the row is dropped — the diagnostic in
-      // the status snapshot is the dead-letter surface (spec §22).
-      await app.pool.query("DELETE FROM seo_indexnow_pending WHERE id = $1 AND attempts >= $2", [
-        id,
-        INDEXNOW_MAX_ATTEMPTS,
-      ]);
-    }
-  };
-  let httpStatus: number | null = null;
+
+  let httpStatus = 0;
+  let retryDelay: number | null = DELIVERY_BACKOFF_MS;
+  let diagnostic: string | null = null;
   try {
     const response = await fetch(INDEXNOW_ENDPOINT, {
       method: "POST",
       headers: { "content-type": "application/json; charset=utf-8" },
-      body: JSON.stringify({ host, key: settings.key, urlList: urls }),
+      body: JSON.stringify({ host, key: settings.key, urlList: valid.map((row) => row.url) }),
+      redirect: "error",
       signal: AbortSignal.timeout(15_000),
     });
     httpStatus = response.status;
-    if (response.status === 200) {
-      await app.pool.query("DELETE FROM seo_indexnow_pending WHERE id = ANY($1::uuid[])", [
-        due.rows.map((row) => row.id),
-      ]);
-    } else if (response.status === 202) {
-      await requeue(
-        due.rows.map((row) => row.id),
-        INDEXNOW_VERIFICATION_RETRY_MS,
-      );
-    } else if (response.status === 429) {
-      const retryAfter = Number(response.headers.get("retry-after") ?? "");
-      await requeue(
-        due.rows.map((row) => row.id),
-        Number.isFinite(retryAfter) ? retryAfter * 1000 : 300_000,
-      );
-    } else if (response.status === 403) {
-      await saveStatus(app, app.defaultSiteKey, {
-        lastDiagnostic: "INDEXNOW_DELIVERY_INVALID_KEY",
-      });
-      await requeue(
-        due.rows.map((row) => row.id),
-        3_600_000,
-      );
-    } else if (response.status === 400 || response.status === 405 || response.status === 422) {
-      // Permanent: drop with a diagnostic (dead-letter observable in status).
-      await app.pool.query("DELETE FROM seo_indexnow_pending WHERE id = ANY($1::uuid[])", [
-        due.rows.map((row) => row.id),
-      ]);
-      await saveStatus(app, app.defaultSiteKey, {
-        lastDiagnostic: `INDEXNOW_DELIVERY_REJECTED (HTTP ${response.status})`,
-      });
+    if (httpStatus === 200) {
+      retryDelay = null;
+    } else if (httpStatus === 202) {
+      retryDelay = INDEXNOW_VERIFICATION_RETRY_MS;
+    } else if (httpStatus === 429) {
+      retryDelay = rateLimitDelay(response.headers.get("retry-after"));
+    } else if (httpStatus === 403) {
+      retryDelay = 60 * 60_000;
+      diagnostic = "INDEXNOW_DELIVERY_INVALID_KEY";
+    } else if (httpStatus === 400 || httpStatus === 405 || httpStatus === 422) {
+      retryDelay = null;
+      diagnostic = `INDEXNOW_DELIVERY_REJECTED (HTTP ${httpStatus})`;
     } else {
-      await requeue(
-        due.rows.map((row) => row.id),
-        300_000,
-      );
+      diagnostic = "INDEXNOW_DELIVERY_FAILED";
     }
   } catch {
-    // timeout/DNS/connection — transient backoff, publication unaffected.
-    await requeue(
-      due.rows.map((row) => row.id),
-      300_000,
-    );
-    httpStatus = 0;
+    diagnostic = "INDEXNOW_DELIVERY_FAILED";
   }
-  await saveStatus(app, app.defaultSiteKey, {
-    lastAttemptAt: new Date().toISOString(),
-    ...(httpStatus !== null ? { lastHttpStatus: httpStatus } : {}),
-    lastBatchSize: urls.length,
-    ...(httpStatus === 200 ? { lastSuccessAt: new Date().toISOString() } : {}),
+
+  const attemptAt = new Date().toISOString();
+  await app.pool.withTransaction(async (tx) => {
+    // Lock settings before changing the queue, matching the disable transaction.
+    const current = await tx.query(
+      `SELECT 1 FROM seo_indexnow_settings
+       WHERE site_key = $1 AND settings->>'enabled' = 'true' AND settings->>'key' = $2
+       FOR UPDATE`,
+      [app.defaultSiteKey, settings.key],
+    );
+    if (current.rows.length === 0) return;
+    await deleteSnapshot(tx, invalid);
+    if (retryDelay === null) {
+      await deleteSnapshot(tx, valid);
+    } else {
+      const ids = valid.map((row) => row.id);
+      await tx.query(
+        `UPDATE seo_indexnow_pending AS pending
+         SET not_before = GREATEST(pending.not_before, now() + $3::interval),
+             attempts = pending.attempts + CASE WHEN pending.queued_at = sent.queued_at THEN 1 ELSE 0 END
+         FROM unnest($1::uuid[], $2::timestamptz[]) AS sent(id, queued_at)
+         WHERE pending.id = sent.id`,
+        [ids, valid.map((row) => row.queued_at), `${retryDelay} milliseconds`],
+      );
+      const exhausted = await tx.query(
+        `DELETE FROM seo_indexnow_pending
+         WHERE id = ANY($1::uuid[]) AND attempts >= $2`,
+        [ids, INDEXNOW_MAX_ATTEMPTS],
+      );
+      if ((exhausted.rowCount ?? 0) > 0) diagnostic ??= "INDEXNOW_DELIVERY_FAILED";
+    }
+
+    const patch = {
+      lastAttemptAt: attemptAt,
+      lastHttpStatus: httpStatus,
+      lastBatchSize: valid.length,
+      lastDiagnostic: diagnostic,
+      ...(httpStatus === 200 ? { lastSuccessAt: attemptAt } : {}),
+    };
+    await tx.query(
+      `UPDATE seo_indexnow_settings
+       SET settings = jsonb_set(settings, '{status}', COALESCE(settings->'status', '{}'::jsonb) || $2::jsonb)
+       WHERE site_key = $1`,
+      [app.defaultSiteKey, JSON.stringify(patch)],
+    );
   });
 }

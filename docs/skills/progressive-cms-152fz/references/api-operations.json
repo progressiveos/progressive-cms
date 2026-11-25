@@ -659,6 +659,21 @@
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "on_site": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "expected_edit_generation": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "path": {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
                   "reason": {
                     "maxLength": 500,
                     "type": "string"
@@ -783,7 +798,7 @@
             "cookieAuth": []
           }
         ],
-        "summary": "Direct single-entity publish with generation CAS. Entries WITHOUT a live public route are rejected (409 PUBLICATION_ROUTE_MISSING) — first publish goes through a changeset with a route_operation.",
+        "summary": "Publish with generation CAS. on_site requires a public address and can atomically assign it and seal the draft.",
         "tags": ["publication"],
         "x-permission": "publication.publish"
       }

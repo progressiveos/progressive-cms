@@ -14,6 +14,7 @@
 
 import { ApiError } from "./errors.js";
 import { FEED_FIELD_PATTERN } from "./feed-options.js";
+import { publicEntryDateSql, utcDateTextSql } from "./public-entry-dates.js";
 
 /** Hard page-size maximum — one page never exceeds the DSL feed bound. */
 export const COLLECTION_MAX_PAGE_SIZE = 100;
@@ -21,13 +22,17 @@ export const COLLECTION_DEFAULT_PAGE_SIZE = 12;
 
 const STABLE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const TAG_RE = /^[^%_\\]{1,64}$/;
+const PUBLIC_DATE = publicEntryDateSql("rev.payload #>> '{fields,published_at}'");
 
 /** One published feed row: everything a card needs, nothing else. */
 export interface CollectionFeedItemRow {
   readonly entry_id: string;
   readonly content_type: string;
-  /** ISO instant of the current publication. */
+  /** ISO instant of the current publication, for legacy related-card aliases. */
   readonly published_at: string;
+  /** Editorial publication date, or the first publication in this locale. */
+  readonly public_date: string;
+  readonly modified_at: string | null;
   readonly fields: Record<string, unknown>;
   readonly blocks: unknown;
   readonly route_path: string;
@@ -184,6 +189,8 @@ function publishedCardRowsQuery(
            -- The row contract promises an ISO instant (the collection feed
            -- gets it as JSON text); a raw timestamptz would arrive as a Date.
            to_jsonb(p.published_at) #>> '{}' AS published_at,
+           ${utcDateTextSql(PUBLIC_DATE)} AS public_date,
+           ${utcDateTextSql("p.modified_at")} AS modified_at,
            rev.payload->'fields' AS fields, rev.payload->'blocks' AS blocks,
            rt.path AS route_path, rt.locale AS route_locale
     FROM requested q
@@ -344,7 +351,7 @@ function collectionFeedQuery(
                AND fields->>$11::text ~ '^-?[0-9]+$'
               THEN (fields->>$11::text)::numeric END ${direction} NULLS LAST,
          entry_id ASC`
-      : `published_at ${direction} NULLS LAST, entry_id ASC, $11::text`;
+      : `public_date ${direction} NULLS LAST, entry_id ASC, $11::text`;
   // Base: everything the collection could ever return for this context;
   // feed: base under the active tag filter; facets intentionally read BASE so
   // the UI can always offer every tag plus a reset (Theme Contract §43).
@@ -366,7 +373,8 @@ function collectionFeedQuery(
   const tagJsonObject = "jsonb_build_object('tag', t.tag, 'count', t.count)";
   const itemJsonObject = `jsonb_build_object(
     'entry_id', f.entry_id, 'content_type', f.content_type,
-    'published_at', f.published_at, 'fields', f.fields,
+    'published_at', f.published_at, 'public_date', ${utcDateTextSql("f.public_date")},
+    'modified_at', ${utcDateTextSql("CASE WHEN f.modified_at >= f.public_date THEN f.modified_at END")}, 'fields', f.fields,
     'blocks', f.blocks, 'route_path', f.route_path,
     'route_locale', f.route_locale)`;
   const sql = `
@@ -381,7 +389,8 @@ function collectionFeedQuery(
     ),
     base AS (
       SELECT p.entity_id::text AS entry_id, e.content_type_id AS content_type,
-             p.published_at, rev.payload->'fields' AS fields, rev.payload->'blocks' AS blocks,
+             p.published_at, p.modified_at, ${PUBLIC_DATE} AS public_date,
+             rev.payload->'fields' AS fields, rev.payload->'blocks' AS blocks,
              rt.path AS route_path, rt.locale AS route_locale
       FROM publications p
       JOIN revisions rev ON rev.id = p.current_revision_id
@@ -434,7 +443,7 @@ function collectionFeedQuery(
                  SELECT jsonb_agg(${itemJsonObject} ORDER BY ${orderBy})
                  FROM selected_items f WHERE budget.items_bytes <= $13
                ) ELSE 'null'::jsonb END FROM dependency_budgets budget`
-            : `SELECT jsonb_agg(${itemJsonObject}) FROM (${selectedItems}) f`
+            : `SELECT jsonb_agg(${itemJsonObject} ORDER BY ${orderBy}) FROM (${selectedItems}) f`
         }
       ), '[]'::jsonb) AS items`;
 

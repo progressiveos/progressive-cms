@@ -103,6 +103,7 @@ import { preparePublishedMarkdown } from "./markdown-projections.js";
 import { escapeMarkdownInline, MarkdownRenderError } from "./markdown-render.js";
 import { publicSecurityHeaders } from "./public-headers.js";
 import { registerRichTextAssets, withRichTextStyles } from "./richtext-assets.js";
+import { resolveRichTextImages } from "./richtext-images.js";
 import { createSearchPageHandler, registerSearchPageRoute, wrapSearchPage } from "./search-page.js";
 import {
   type AnalyticsPageSurface,
@@ -151,8 +152,10 @@ interface CollectionFeedItem {
   readonly title: string;
   readonly description: string | null;
   readonly teaser: string | null;
-  /** ISO instant of the publication; themes format it for display. */
+  /** Stable public publication date; themes format it for display. */
   readonly date: string;
+  readonly published_at: string;
+  readonly modified_at: string | null;
   readonly tags: readonly string[];
   readonly image: string | null;
   readonly image_alt: string | null;
@@ -1521,7 +1524,9 @@ export async function registerSiteRoute(
           title: card.title,
           description: card.description,
           teaser: card.note,
-          date: card.published_at,
+          date: row?.public_date ?? card.published_at,
+          published_at: row?.public_date ?? card.published_at,
+          modified_at: row?.modified_at ?? null,
           tags: card.tags,
           image: card.image,
           image_alt: card.image_alt,
@@ -2294,11 +2299,13 @@ export async function registerSiteRoute(
     // values ("assets/img/…") are bundled theme files — not resolvable here.
     if (outputFormat === "html") collectThemeMediaIds(stack, mediaIds);
 
-    const imageSources = new Map<string, string>();
     const richTextIds = new Set<string>();
+    const literalImageUrls = new Set<string>();
+    const onImageSource =
+      outputFormat === "html" ? (src: string) => literalImageUrls.add(src) : undefined;
     if (contentTypeDefinition !== null) {
       mapEntryRichText(revision.payload, contentTypeDefinition, application.blocks, (document) => {
-        for (const id of collectRichTextMediaIds(document)) richTextIds.add(id);
+        for (const id of collectRichTextMediaIds(document, onImageSource)) richTextIds.add(id);
         return document;
       });
     }
@@ -2321,33 +2328,16 @@ export async function registerSiteRoute(
         "render.blocks_unsupported_by_theme",
       );
     }
-    const richIds = [...richTextIds];
-    for (let offset = 0; offset < richIds.length; offset += 500) {
-      const assets = (
-        await getAssetsByIds(application.pool, richIds.slice(offset, offset + 500))
-      ).filter((asset) => asset.archivedAt === null && asset.kind === "image");
-      const variants = await listVariantsForAssets(
-        application.pool,
-        assets.map((asset) => ({
-          assetId: asset.id,
-          versionNo: revision.mediaVersions?.[asset.id] ?? asset.currentVersionNo,
-        })),
-      );
-      for (const image of variants) {
-        if (image.presetId !== "richtext-v1" || imageSources.has(image.assetId)) continue;
-        imageSources.set(
-          image.assetId,
-          variantPublicUrl({
-            assetId: image.assetId,
-            versionNo: image.versionNo,
-            presetId: image.presetId,
-            variantKey: image.variantKey,
-            format: image.format,
-          }),
-        );
-      }
-    }
-    const richTextOptions = { imageSource: (id: string) => imageSources.get(id) ?? null };
+    const { sources: imageSources, sizes: imageSizes } = await resolveRichTextImages(
+      application.pool,
+      richTextIds,
+      literalImageUrls,
+      revision.mediaVersions,
+    );
+    const richTextOptions = {
+      imageSource: (id: string) => imageSources.get(id) ?? null,
+      imageSizes,
+    };
     const relatedCardMap =
       outputFormat === "markdown" && hasBlockType(blockNodes, "related_content")
         ? await relatedCards(blockNodes, input.publicationContext, entry.id, stack)
@@ -2363,6 +2353,7 @@ export async function registerSiteRoute(
             {
               media,
               richtext_image_sources: Object.fromEntries(imageSources),
+              richtext_image_sizes: imageSizes,
               forms,
               quizzes,
               related_cards:
@@ -2452,7 +2443,7 @@ export async function registerSiteRoute(
         : null;
     const mediaUrl = (id: string): string | null => {
       const richTextImage = imageSources.get(id);
-      if (richTextImage !== undefined) return richTextImage;
+      if (richTextImage !== undefined) return richTextImage.src;
       const view = media[id] as
         | { download?: { href?: string | null }; presets?: Record<string, { src?: string } | null> }
         | undefined;

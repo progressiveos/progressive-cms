@@ -133,8 +133,8 @@ export const integrations = defineFragment(
     "integrations.connection_secrets_title": "Секреты (хранятся зашифрованно)",
     "integrations.connection_save_test": "Сохранить и проверить",
     "integrations.connection_created": "Подключение создано",
-    "integrations.connection_test_ok": "Проверка пройдена",
-    "integrations.connection_test_failed": "Проверка не пройдена",
+    "integrations.connection_test_ok": "Проверка соединения пройдена",
+    "integrations.connection_test_failed": "Проверка соединения не пройдена",
     "integrations.connection_config_json_invalid": "Сложное поле должно содержать корректный JSON.",
     "integrations.instances_empty_title": "Пока нет настроенных подключений",
     "integrations.instances_empty_hint":
@@ -160,6 +160,55 @@ export const integrations = defineFragment(
     "integrations.notify_generic": "Событие: {event}",
     "integrations.add_binding": "+ Привязка",
     "integrations.binding_create_title": "Новая привязка",
+    "integrations.test_connection": "Проверить соединение",
+    "integrations.delivery_configured": "Доставка настроена",
+    "integrations.delivery_not_configured": "Доставка не настроена",
+    "integrations.delivery_rule_count": "Активных правил: {active} из {total}",
+    "integrations.configure_delivery": "Настроить доставку",
+    "integrations.delivery_next_step":
+      "Подключение «{connection}» создано. Добавьте правило доставки заявок.",
+    "integrations.delivery_proposal":
+      "Создайте правило для новых заявок. Включите его, когда будете готовы отправлять обращения.",
+    "integrations.check_delivery": "Проверить сквозную отправку",
+    "integrations.hq_field_rejected": "HQ отклонил поле {field}",
+    "integrations.check_delivery_submit":
+      "Отправьте с сайта одну тестовую заявку, которая подходит под условия правила, затем обновите результаты. Она попадёт к реальным получателям согласно активным правилам.",
+    "integrations.check_delivery_identify":
+      "Сопоставьте доставку со временем отправки. Если в это время были другие заявки, проверьте запись у получателя по отличительным данным тестовой заявки.",
+    "integrations.refresh_delivery": "Обновить результаты",
+    "integrations.check_delivery_empty": "Новых доставок пока нет",
+    "integrations.check_delivery_empty_hint":
+      "Подождите немного и обновите результаты. Проверьте, что тестовая заявка принята сайтом и подходит под условия правила.",
+    "integrations.action_intake_lead": "Передать заявку в CRM",
+    "integrations.action_send_lead_notification": "Отправить заявку по email",
+    "integrations.action_basic_email": "Отправить краткое уведомление по email",
+    "integrations.action_notify": "Уведомить вебхук",
+    "integrations.action_chat_message": "Отправить сообщение в чат",
+    "integrations.show_all_bindings": "Показать все привязки",
+    "integrations.edit_binding": "Изменить правило",
+    "integrations.binding_edit_title": "Изменение правила доставки",
+    "integrations.binding_saved": "Правило сохранено",
+    "integrations.binding_active": "Правило включено",
+    "integrations.binding_source": "Источник заявки",
+    "integrations.source_any": "Любой источник",
+    "integrations.source_form": "Форма",
+    "integrations.source_quiz": "Квиз",
+    "integrations.binding_form": "Форма",
+    "integrations.forms_unavailable": "Не удалось загрузить список форм",
+    "integrations.form_any": "Любая форма",
+    "integrations.form_original": "Ранее выбранная форма",
+    "integrations.binding_classification": "Классификация",
+    "integrations.binding_classification_hint":
+      "Укажите точное значение из настроек формы или квиза. Пустое поле подходит для любой классификации.",
+    "integrations.binding_custom_conditions":
+      "В правиле есть дополнительные условия. Они сохранятся при сохранении.",
+    "integrations.binding_action_number": "Действие {index}",
+    "integrations.binding_custom_action":
+      "Настройки этого действия сохранятся при сохранении правила.",
+    "integrations.binding_email_approval":
+      "Ответы из формы будут отправлены на этот адрес. Укажите получателя, которому разрешено их читать.",
+    "integrations.binding_already_exists":
+      "Правило с этим действием уже существует. Откройте его из списка привязок.",
     "integrations.binding_when": "Когда",
     "integrations.binding_where": "Куда",
     "integrations.binding_email_destination": "Адрес получателя",
@@ -333,8 +382,8 @@ export const integrations = defineFragment(
     "integrations.connection_secrets_title": "Secrets (stored encrypted)",
     "integrations.connection_save_test": "Save and test",
     "integrations.connection_created": "Connection created",
-    "integrations.connection_test_ok": "Test passed",
-    "integrations.connection_test_failed": "Test failed",
+    "integrations.connection_test_ok": "Connection test passed",
+    "integrations.connection_test_failed": "Connection test failed",
     "integrations.connection_config_json_invalid": "Complex fields must contain valid JSON.",
     "integrations.instances_empty_title": "No connections configured yet",
     "integrations.instances_empty_hint":
@@ -359,6 +408,55 @@ export const integrations = defineFragment(
     "integrations.notify_generic": "Event: {event}",
     "integrations.add_binding": "+ Add binding",
     "integrations.binding_create_title": "New binding",
+    "integrations.test_connection": "Test connection",
+    "integrations.delivery_configured": "Delivery configured",
+    "integrations.delivery_not_configured": "Delivery not configured",
+    "integrations.delivery_rule_count": "Active rules: {active} of {total}",
+    "integrations.configure_delivery": "Configure delivery",
+    "integrations.delivery_next_step":
+      "“{connection}” was created. Add a rule to deliver inquiries.",
+    "integrations.delivery_proposal":
+      "Create a rule for new inquiries. Enable it when you are ready to send inquiries.",
+    "integrations.check_delivery": "Check end-to-end delivery",
+    "integrations.hq_field_rejected": "HQ rejected field {field}",
+    "integrations.check_delivery_submit":
+      "Submit one test inquiry on the site that matches the rule, then refresh the results. Active rules will send it to their configured recipients.",
+    "integrations.check_delivery_identify":
+      "Match the delivery by submission time. If there were other submissions at the same time, use distinct test data to identify the record at the destination.",
+    "integrations.refresh_delivery": "Refresh results",
+    "integrations.check_delivery_empty": "No new deliveries yet",
+    "integrations.check_delivery_empty_hint":
+      "Wait briefly and refresh the results. Verify that the site accepted the test inquiry and it matches the rule.",
+    "integrations.action_intake_lead": "Send inquiry to CRM",
+    "integrations.action_send_lead_notification": "Send inquiry by email",
+    "integrations.action_basic_email": "Send a brief email notification",
+    "integrations.action_notify": "Notify webhook",
+    "integrations.action_chat_message": "Send a chat message",
+    "integrations.show_all_bindings": "Show all bindings",
+    "integrations.edit_binding": "Edit rule",
+    "integrations.binding_edit_title": "Edit delivery rule",
+    "integrations.binding_saved": "Rule saved",
+    "integrations.binding_active": "Rule enabled",
+    "integrations.binding_source": "Inquiry source",
+    "integrations.source_any": "Any source",
+    "integrations.source_form": "Form",
+    "integrations.source_quiz": "Quiz",
+    "integrations.binding_form": "Form",
+    "integrations.forms_unavailable": "Could not load forms",
+    "integrations.form_any": "Any form",
+    "integrations.form_original": "Previously selected form",
+    "integrations.binding_classification": "Classification",
+    "integrations.binding_classification_hint":
+      "Enter the exact value from the form or quiz settings. Leave blank to match any classification.",
+    "integrations.binding_custom_conditions":
+      "This rule has additional conditions that will be kept when saved.",
+    "integrations.binding_action_number": "Action {index}",
+    "integrations.binding_custom_action":
+      "This action’s settings will be kept when the rule is saved.",
+    "integrations.binding_email_approval":
+      "Form responses will be sent to this address. Enter a recipient authorized to read them.",
+    "integrations.binding_already_exists":
+      "A rule with this action already exists. Open it from the bindings list.",
     "integrations.binding_when": "When",
     "integrations.binding_where": "Where",
     "integrations.binding_email_destination": "Recipient address",

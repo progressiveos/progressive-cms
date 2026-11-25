@@ -18,6 +18,7 @@ import {
   createMediaGenerationJobHandler,
   processPcpubIngest,
   readCmsVersionFromRelease,
+  scheduleIndexNowFlush,
   sweepGenerationRunsOp,
   sweepNotificationsOp,
 } from "@pcms/api";
@@ -625,8 +626,13 @@ async function startWorker(options: {
       });
     }
   };
+  const enqueueIndexNow = () =>
+    scheduleIndexNowFlush(application).catch(() => {
+      logger.warn("worker.indexnow.enqueue_failed", { operation: "worker.indexnow.schedule" });
+    });
   const scheduleTimer = setInterval(() => {
     if (stopped) return;
+    void enqueueIndexNow();
     void enqueueSchedules().catch((error) => {
       logger.warn("worker.schedules.enqueue_failed", {
         operation: "worker.schedules",
@@ -635,6 +641,7 @@ async function startWorker(options: {
     });
   }, config.jobs?.pollIntervalMs ?? 5000);
   void enqueueSchedules().catch(() => {});
+  void enqueueIndexNow();
 
   let stopped = false;
   let outboxRunning = false;

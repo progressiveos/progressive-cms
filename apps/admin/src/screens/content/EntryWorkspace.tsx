@@ -27,18 +27,12 @@ import {
 import { useAuth } from "../../auth/AuthContext.js";
 import { Dialog } from "../../design/dialog.js";
 import { useToast } from "../../design/toast.js";
-import {
-  Button,
-  EmptyState,
-  ErrorPanel,
-  Icon,
-  Spinner,
-  StatusBadge,
-  TabPanel,
-  Tabs,
-} from "../../design/ui.js";
-import { errorText, t } from "../../i18n/index.js";
+import { Tooltip } from "../../design/tooltip.js";
+import { Button, EmptyState, ErrorPanel, Icon, Spinner, TabPanel, Tabs } from "../../design/ui.js";
+import { errorText, formatTime, t } from "../../i18n/index.js";
 import { BlockDocumentEditor } from "./blocks/BlockDocumentEditor.js";
+import { RichTextDraftActionContext } from "./fields/richtext.js";
+import { PublishAddressDialog } from "./PublishAddressDialog.js";
 import { SchemaForm } from "./SchemaForm.js";
 import { TranslationsStrip } from "./TranslationsStrip.js";
 import { PublicationTab } from "./tabs/PublicationTab.js";
@@ -109,15 +103,11 @@ function baseTabs() {
   ];
 }
 
-/**
- * Independent LIVE / WORKING state (CORE-ADMIN-EDITOR-UX-01 §1.4–1.6).
- * The two lines are never merged into one badge: the published version and the
- * unpublished changes have separate lifecycles, and a reader must be able to
- * tell "published, nothing pending" from "published, changes pending" — the
- * old single wording ("published without a draft") conflated both.
- */
+/** Show both public and editorial state without repeating either. */
 function EntryStatus(props: {
   readonly publication: PublicationWire | null;
+  readonly routePath: string | null;
+  readonly isHome: boolean;
   /** A WORKING draft exists on the server (independent of the current view). */
   readonly hasWorking: boolean;
   /** The editor's unsaved state: what the status is about right now. */
@@ -132,21 +122,15 @@ function EntryStatus(props: {
     ? changes
       ? t("publication.summary_unpublished_changes")
       : t("publication.summary_unpublished_clean")
-    : changes
-      ? t("publication.summary_published_changes")
-      : t("publication.summary_published_clean");
+    : props.routePath === null
+      ? t(changes ? "publication.summary_unrouted_changes" : "publication.summary_unrouted_clean")
+      : t(
+          changes ? "publication.summary_published_changes" : "publication.summary_published_clean",
+        );
   return (
     <div className="pcms-editor__status" data-testid="editor-status">
-      <span className="pcms-editor__status-row">
-        <StatusBadge tone={live ? "success" : "neutral"} icon={live ? "success" : "dot"}>
-          {live ? t("publication.status_live_published") : t("publication.status_live_never")}
-        </StatusBadge>
-        <StatusBadge tone={changes ? "info" : "neutral"} icon={changes ? "edit" : "check"}>
-          {changes
-            ? t("publication.status_working_changes")
-            : t("publication.status_working_clean")}
-        </StatusBadge>
-      </span>
+      {props.isHome && <span className="pcms-tree__home-label">{t("tree_home_short")} · /</span>}
+      <Icon name={live ? (props.routePath === null ? "warning" : "check") : "dot"} />
       <span className="pcms-editor__status-summary" data-testid="editor-status-summary">
         {summary}
       </span>
@@ -157,6 +141,8 @@ function EntryStatus(props: {
 export function EntryWorkspace(props: {
   readonly entryId: string;
   readonly contentTypeKey: string;
+  readonly routePath: string | null;
+  readonly isHome: boolean;
   readonly onChanged: () => void;
   /** Content Tree ancestors of this entry, root first (path display). */
   readonly location?: readonly LocationCrumb[];
@@ -169,6 +155,7 @@ export function EntryWorkspace(props: {
   const toast = useToast();
   const auth = useAuth();
   const canPublish = auth.can("revision.seal") && auth.can("publication.publish");
+  const canChooseAddress = canPublish && auth.can("navigation.edit") && auth.can("navigation.read");
   const canEdit = auth.can("content.edit");
 
   const [schema, setSchema] = useState<ContentTypeSchemaWire | null>(null);
@@ -177,8 +164,11 @@ export function EntryWorkspace(props: {
   const [blocks, setBlocks] = useState<unknown>(null);
   const [generation, setGeneration] = useState(0);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [openingDraft, setOpeningDraft] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [choosingAddress, setChoosingAddress] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [view, setView] = useState<ViewMode | "loading">("loading");
   const [publication, setPublication] = useState<PublicationWire | null>(null);
@@ -481,26 +471,6 @@ export function EntryWorkspace(props: {
     }
   }, [props.entryId, createDraftFromPublished, loadRevisionIntoEditor, toast]);
 
-  /** Draft preview of the CURRENT unpublished changes (signed token, read-only). */
-  const previewChanges = useCallback(async () => {
-    const current = revisionRef.current;
-    if (current === null) return;
-    try {
-      const result = await apiPost<{ token: string }>("/previews", {
-        scope: {
-          kind: "revision",
-          entity_type: "entry",
-          entity_id: props.entryId,
-          revision_id: current.id,
-          allow_draft: true,
-        },
-      });
-      window.open(`/preview/page?token=${encodeURIComponent(result.token)}`, "_blank", "noopener");
-    } catch {
-      toast(t("preview_failed"), "error");
-    }
-  }, [props.entryId, toast]);
-
   /**
    * One PATCH attempt against the server-confirmed generation. Called only
    * through `enqueueSave`, i.e. never concurrently with another attempt.
@@ -527,6 +497,7 @@ export function EntryWorkspace(props: {
       );
       generationRef.current = result.edit_generation;
       setGeneration(result.edit_generation);
+      setSavedAt(result.updated_at);
       // Edits that arrived while the request was in flight stay dirty: the
       // response only covers the snapshot it sent.
       if (valuesRef.current === snapshotValues && blocksRef.current === snapshotBlocks) {
@@ -582,6 +553,47 @@ export function EntryWorkspace(props: {
   const save = useCallback(async () => {
     await flushSaves();
   }, [flushSaves]);
+
+  const previewChanges = useCallback(async () => {
+    const current = revisionRef.current;
+    if (current?.state !== "WORKING" || previewing || publishingRef.current) return;
+    // Browsers can block a new tab once the click's activation has expired.
+    const target = window.open("", "_blank");
+    if (target === null) {
+      toast(t("editor_preview_popup"), "error");
+      return;
+    }
+    target.opener = null;
+    target.document.title = t("editor_preview_preparing");
+    target.document.body.textContent = t("editor_preview_preparing");
+    setPreviewing(true);
+    try {
+      if (
+        (await flushSaves()) === null ||
+        target.closed ||
+        revisionRef.current?.id !== current.id
+      ) {
+        target.close();
+        return;
+      }
+      const result = await apiPost<{ token: string }>("/previews", {
+        scope: {
+          kind: "revision",
+          entity_type: "entry",
+          entity_id: props.entryId,
+          revision_id: current.id,
+          allow_draft: true,
+        },
+      });
+      if (!target.closed)
+        target.location.replace(`/preview/page?token=${encodeURIComponent(result.token)}`);
+    } catch {
+      target.close();
+      toast(t("preview_failed"), "error");
+    } finally {
+      setPreviewing(false);
+    }
+  }, [flushSaves, previewing, props.entryId, toast]);
 
   // Autosave (PCMS-ADMIN-T008; Admin spec §20): debounced, explicit state.
   // It goes through the SAME queue as the publish flow, so a publish can never
@@ -641,26 +653,29 @@ export function EntryWorkspace(props: {
 
   /**
    * Publish from the editor (CORE-ADMIN-EDITOR-UX-01 §2): wait for every local
-   * save, seal the finally saved revision with its server-confirmed
-   * generation, then publish with a freshly read publication generation.
+   * save, then atomically publish that exact revision and its public address.
    */
   const publishNow = useCallback(
-    async (approvedLegacy?: {
-      revisionId: string;
-      currentRevisionId: string | null;
-      generation: number;
-      reason: "unknown" | "changed";
-    }) => {
+    async (
+      approvedLegacy?: {
+        revisionId: string;
+        currentRevisionId: string | null;
+        generation: number;
+        reason: "unknown" | "changed";
+      },
+      path?: string,
+    ): Promise<boolean> => {
       const current = revisionRef.current;
-      if (current === null || publishingRef.current) return;
+      if (current === null || publishingRef.current) return false;
       publishingRef.current = true;
       setPublishing(true);
-      let sealed = false;
       try {
         const live = await readPublication();
         setPublication(live);
         if (
+          props.routePath !== null &&
           live?.state === "PUBLISHED" &&
+          current.id !== live.current_revision_id &&
           (current.parent_revision_id == null ||
             live.current_revision_id !== current.parent_revision_id)
         ) {
@@ -671,7 +686,7 @@ export function EntryWorkspace(props: {
               generation: live.generation,
               reason: current.parent_revision_id == null ? "unknown" : "changed",
             });
-            return;
+            return false;
           }
           if (
             approvedLegacy.revisionId !== current.id ||
@@ -679,26 +694,22 @@ export function EntryWorkspace(props: {
             approvedLegacy.generation !== live.generation
           ) {
             toast(t("published_content_changed"), "warning");
-            return;
+            return false;
           }
         }
         // 1. Every queued/local change lands first; `confirmed` is the
         //    generation the server acknowledged for the LAST write.
-        const confirmed = await flushSaves();
-        if (confirmed === null) return;
-        // 2. Seal exactly that revision at exactly that generation.
-        await apiPost(`/revisions/${current.id}/seal`, {
-          expected_edit_generation: confirmed,
-        });
-        sealed = true;
-        // 3. Fresh publication generation: another actor may have published
-        //    between our first read and now — CAS must see the real value.
-        const fresh = await readPublication();
+        const confirmed = current.state === "WORKING" ? await flushSaves() : undefined;
+        if (confirmed === null) return false;
         await apiPost("/publications/publish", {
           entity_type: "entry",
           entity_id: props.entryId,
           target_revision_id: current.id,
-          expected_generation: fresh?.generation ?? 0,
+          expected_generation: live?.generation ?? 0,
+          on_site: {
+            ...(path === undefined ? {} : { path }),
+            ...(confirmed === undefined ? {} : { expected_edit_generation: confirmed }),
+          },
         });
         toast(t("editor_published"), "success");
         markDirty(false);
@@ -707,8 +718,10 @@ export function EntryWorkspace(props: {
         // 4. Sync the editor with the server. The just-published revision stays
         //    on screen as the current (sealed) version — a fresh draft is a
         //    separate, explicit act, never a side effect of publishing.
-        await loadWorkspace();
+        await loadWorkspace().catch(() => toast(t("entry_open_failed"), "error"));
+        return true;
       } catch (caught) {
+        if (path !== undefined) throw caught;
         if (
           caught instanceof ApiError &&
           (caught.code === "REVISION_STALE" || caught.code === "PUBLICATION_CONFLICT")
@@ -716,11 +729,10 @@ export function EntryWorkspace(props: {
           // A genuine concurrent change. No blind retry, no overwrite: reload
           // the real state and let the human reconcile.
           setConflict(generationRef.current);
-          if (sealed) await loadWorkspace().catch(() => undefined);
         } else {
           toast(describeApiError(caught), "error");
-          if (sealed) await loadWorkspace().catch(() => undefined);
         }
+        return false;
       } finally {
         publishingRef.current = false;
         setPublishing(false);
@@ -743,7 +755,13 @@ export function EntryWorkspace(props: {
     if (view === "empty" && schema !== null) {
       return (
         <div className="pcms-panel pcms-editor">
-          <EntryStatus publication={publication} hasWorking={false} dirty={false} />
+          <EntryStatus
+            publication={publication}
+            routePath={props.routePath}
+            isHome={props.isHome}
+            hasWorking={false}
+            dirty={false}
+          />
           <EmptyState
             title={t("needs_draft_title")}
             hint={t("needs_draft_hint")}
@@ -766,7 +784,35 @@ export function EntryWorkspace(props: {
   const isLiveView = view === "live";
   const isPublished =
     publication?.state === "PUBLISHED" && publication.current_revision_id !== null;
-  const publishingNow = publishing || saveState === "saving";
+  const publicLink =
+    isPublished && props.routePath?.startsWith("/") && !props.routePath.startsWith("//") ? (
+      <a
+        className="pcms-btn pcms-btn--secondary"
+        href={props.routePath}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-testid="open-public-entry"
+      >
+        <Icon name="openSite" /> {t("editor_open_on_site")}
+      </a>
+    ) : null;
+  const homeTemplateHint =
+    props.isHome && props.templateKey ? (
+      <p className="pcms-text-muted" data-testid="home-template-hint">
+        {t("editor_home_template_hint", { template: props.templateKey })}
+      </p>
+    ) : null;
+  const publishingNow = publishing || saveState === "saving" || previewing;
+  const startPublishing = () =>
+    props.routePath === null ? setChoosingAddress(true) : void publishNow();
+  const publishAddressDialog = choosingAddress && (
+    <PublishAddressDialog
+      entryId={props.entryId}
+      title={title}
+      onClose={() => setChoosingAddress(false)}
+      onPublish={(path) => publishNow(undefined, path)}
+    />
+  );
 
   // LIVE read-only view: the published revision, the independent status, and
   // the two separate next actions (edit the draft / stay on the publication).
@@ -776,19 +822,40 @@ export function EntryWorkspace(props: {
         <div className="pcms-editor__header">
           <div className="pcms-editor__heading">
             <h2 className="pcms-editor__title">{title}</h2>
-            <EntryStatus publication={publication} hasWorking={hasWorking} dirty={dirty} />
+            <EntryStatus
+              publication={publication}
+              routePath={props.routePath}
+              isHome={props.isHome}
+              hasWorking={hasWorking}
+              dirty={dirty}
+            />
           </div>
           <div className="pcms-editor__actions">
+            {publicLink}
+            {props.routePath === null && !hasWorking && canChooseAddress && (
+              <Button onClick={startPublishing} disabled={publishing}>
+                {t("publication.address_action")}
+              </Button>
+            )}
             {canEdit && (
-              <Button variant="primary" data-testid="open-draft" onClick={() => void backToDraft()}>
+              <Button
+                variant="primary"
+                disabled={openingDraft}
+                data-testid="open-draft"
+                onClick={() => void backToDraft()}
+              >
                 {hasWorking ? t("published_content_return_draft") : t("needs_draft_action")}
               </Button>
             )}
           </div>
         </div>
         <p className="pcms-text-muted" data-testid="published-content-hint">
-          {isPublished ? t("published_content_readonly") : t("published_content_sealed_readonly")}
+          {isPublished && props.routePath !== null
+            ? t("published_content_readonly")
+            : t("published_content_sealed_readonly")}
         </p>
+        {publishAddressDialog}
+        {homeTemplateHint}
         <div className="pcms-editor__location">
           <span className="pcms-editor__location-label">{t("editor_location_label")}</span>
           <LocationStrip
@@ -798,20 +865,33 @@ export function EntryWorkspace(props: {
               : { onOpenLocation: props.onOpenLocation })}
           />
         </div>
-        <SchemaForm
-          fields={schema.fieldSchema.fields}
-          values={values}
-          onChange={() => {}}
-          disabled
-          skipBlockDocument={schema.bodyPolicy === "block_document"}
-        />
-        {schema.bodyPolicy === "block_document" && (
-          <BlockDocumentEditor
-            value={(blocks ?? { schema_version: 1, blocks: [] }) as never}
+        <RichTextDraftActionContext.Provider
+          value={
+            canEdit && !openingDraft
+              ? {
+                  label: t(
+                    hasWorking ? "blocks.richtext_edit_draft" : "blocks.richtext_create_draft",
+                  ),
+                  onClick: () => void backToDraft(),
+                }
+              : null
+          }
+        >
+          <SchemaForm
+            fields={schema.fieldSchema.fields}
+            values={values}
             onChange={() => {}}
             disabled
+            skipBlockDocument={schema.bodyPolicy === "block_document"}
           />
-        )}
+          {schema.bodyPolicy === "block_document" && (
+            <BlockDocumentEditor
+              value={(blocks ?? { schema_version: 1, blocks: [] }) as never}
+              onChange={() => {}}
+              disabled
+            />
+          )}
+        </RichTextDraftActionContext.Provider>
       </div>
     );
   }
@@ -827,18 +907,37 @@ export function EntryWorkspace(props: {
             {schema.title} ·{" "}
             {revision?.state === "WORKING" ? t("revision_draft") : t("revision_ready")}
           </span>
-          <EntryStatus publication={publication} hasWorking={hasWorking} dirty={dirty} />
+          <EntryStatus
+            publication={publication}
+            routePath={props.routePath}
+            isHome={props.isHome}
+            hasWorking={hasWorking}
+            dirty={dirty}
+          />
         </div>
         <div className="pcms-editor__actions">
+          {publicLink}
           {isPublished && !dirty && auth.can("publication.read") && (
-            <Button data-testid="view-published" onClick={() => void showPublished()}>
-              {t("published_content_show")}
-            </Button>
+            <Tooltip content={t("editor_help_view_published")}>
+              <Button data-testid="view-published" onClick={() => void showPublished()}>
+                {t(
+                  props.routePath === null
+                    ? "publication.view_saved_version"
+                    : "published_content_show",
+                )}
+              </Button>
+            </Tooltip>
           )}
           {canEdit && auth.can("preview.create") && revision?.state === "WORKING" && (
-            <Button data-testid="preview-changes" onClick={() => void previewChanges()}>
-              {t("published_content_preview_changes")}
-            </Button>
+            <Tooltip content={t("editor_help_preview")}>
+              <Button
+                data-testid="preview-changes"
+                disabled={previewing || publishing}
+                onClick={() => void previewChanges()}
+              >
+                {t(previewing ? "editor_preview_preparing" : "published_content_preview_changes")}
+              </Button>
+            </Tooltip>
           )}
           <span data-testid="save-state" aria-live="polite" className="pcms-editor__save-state">
             {saveState === "saving"
@@ -848,25 +947,44 @@ export function EntryWorkspace(props: {
                 : dirty
                   ? t("save_dirty")
                   : saveState === "saved"
-                    ? t("saved")
+                    ? savedAt === null
+                      ? t("saved")
+                      : t("editor_saved_at", { time: formatTime(savedAt) })
                     : ""}
           </span>
-          <Button
-            data-testid="save-draft"
-            variant="primary"
-            disabled={publishingNow}
-            onClick={() => void save()}
+          <Tooltip content={t("editor_help_save")}>
+            <Button
+              data-testid="save-draft"
+              variant="primary"
+              disabled={publishingNow}
+              onClick={() => void save()}
+            >
+              {t("editor_save_draft")}
+            </Button>
+          </Tooltip>
+          <Tooltip
+            content={t(
+              (props.routePath === null ? canChooseAddress : canPublish)
+                ? "editor_help_publish"
+                : "editor_publish_no_permission",
+            )}
           >
-            {t("editor_save_draft")}
-          </Button>
-          <Button
-            data-testid="editor-publish"
-            disabled={publishingNow || !canPublish}
-            title={canPublish ? undefined : t("editor_publish_no_permission")}
-            onClick={() => void publishNow()}
-          >
-            {publishingNow && publishing ? t("editor_publishing") : t("editor_publish")}
-          </Button>
+            <Button
+              data-testid="editor-publish"
+              disabled={
+                publishingNow || !(props.routePath === null ? canChooseAddress : canPublish)
+              }
+              onClick={startPublishing}
+            >
+              {t(
+                publishing
+                  ? "editor_publishing"
+                  : props.routePath === null
+                    ? "publication.address_action"
+                    : "publication.publish_on_site",
+              )}
+            </Button>
+          </Tooltip>
         </div>
       </div>
       <div className="pcms-editor__tabs">
@@ -926,10 +1044,13 @@ export function EntryWorkspace(props: {
       </div>
       <TranslationsStrip entryId={props.entryId} />
       <TabPanel id="content" active={tab === "content"}>
+        {homeTemplateHint}
+        <h3 className="pcms-editor__section-title">{t("editor_page_properties")}</h3>
         <SchemaForm
           skipBlockDocument={schema.bodyPolicy === "block_document"}
           fields={schema.fieldSchema.fields}
           values={values}
+          disabled={publishing}
           onChange={(next) => {
             applyValues(next);
             markDirty(true);
@@ -944,7 +1065,7 @@ export function EntryWorkspace(props: {
                 applyBlocks(document);
                 markDirty(true);
               }}
-              {...(saveState === "saving" ? { disabled: true } : {})}
+              {...(saveState === "saving" || publishing ? { disabled: true } : {})}
             />
           </div>
         ) : null}
@@ -959,11 +1080,21 @@ export function EntryWorkspace(props: {
         />
       </TabPanel>
       <TabPanel id="route" active={tab === "route"}>
-        <RouteTab entryId={props.entryId} />
+        <RouteTab
+          entryId={props.entryId}
+          routePath={props.routePath}
+          onSite={isPublished && props.routePath !== null}
+          canPublishWithAddress={canChooseAddress}
+          onPublishWithAddress={startPublishing}
+          publishing={publishing}
+          onRouteChanged={props.onChanged}
+        />
       </TabPanel>
       <TabPanel id="revisions" active={tab === "revisions"}>
         <RevisionsTab
           entryId={props.entryId}
+          routePath={props.routePath}
+          publicationGeneration={publication?.generation ?? 0}
           onDraftChanged={() => {
             void loadWorkspace();
             props.onChanged();
@@ -973,17 +1104,23 @@ export function EntryWorkspace(props: {
       <TabPanel id="publication" active={tab === "publication"}>
         <PublicationTab
           entryId={props.entryId}
+          routePath={props.routePath}
+          publicationGeneration={publication?.generation ?? 0}
           revisionId={revision?.id ?? null}
           revisionState={
             revision === null ? null : revision.state === "WORKING" ? "WORKING" : "SEALED"
           }
           generation={generation}
+          onPublish={startPublishing}
+          canPublish={props.routePath === null ? canChooseAddress : canPublish}
+          publishing={publishing}
           onPublicationChanged={() => {
             void loadWorkspace();
             props.onChanged();
           }}
         />
       </TabPanel>
+      {publishAddressDialog}
       <Dialog
         open={legacyBaseConfirmation !== null}
         onClose={() => setLegacyBaseConfirmation(null)}

@@ -20,6 +20,7 @@ import {
 } from "../../design/ui.js";
 import { formatDateTime, t } from "../../i18n/index.js";
 import { EntryPickerDialog } from "../content/fields/pickers.js";
+import { PublishAddressDialog } from "../content/PublishAddressDialog.js";
 import { CalendarScreen } from "./CalendarScreen.js";
 
 export interface ChangeSetWire {
@@ -229,14 +230,18 @@ interface PendingWire {
  * pending-schedule marker.
  */
 function PendingStatusCell(props: { readonly item: PendingWire }) {
+  const hasPublicRoute = props.item.route_path !== null;
+  const publicationLabel = t(
+    hasPublicRoute ? "publication.live_published" : "tree_status_no_public_route",
+  );
   return (
     <span className="pcms-status-icons" data-testid={`pending-status-${props.item.entry_id}`}>
       {props.item.published ? (
         <Icon
-          name="globe"
-          label={t("publication.live_published")}
-          title={t("publication.live_published")}
-          className="pcms-status-icon pcms-status-icon--ok"
+          name={hasPublicRoute ? "globe" : "warning"}
+          label={publicationLabel}
+          title={publicationLabel}
+          className={`pcms-status-icon pcms-status-icon--${hasPublicRoute ? "ok" : "warn"}`}
         />
       ) : null}
       {props.item.status === "draft" ? (
@@ -337,30 +342,32 @@ function ReadyTab() {
     }
   };
 
-  const publishNow = async (item: PendingWire) => {
+  const publishNow = async (item: PendingWire, path?: string): Promise<boolean> => {
     setBusy(true);
     setConfirmError(null);
     try {
-      // A working revision is sealed first — the same gate the manual
-      // changeset flow enforces; the editor just never has to think about it.
-      if (item.revision_state === "WORKING") {
-        await apiPost(`/revisions/${item.revision_id}/seal`, {
-          expected_edit_generation: item.edit_generation,
-        });
-      }
       await apiPost("/publications/publish", {
         entity_type: "entry",
         entity_id: item.entry_id,
         target_revision_id: item.revision_id,
         expected_generation: item.expected_generation,
+        on_site: {
+          ...(path === undefined ? {} : { path }),
+          ...(item.revision_state === "WORKING"
+            ? { expected_edit_generation: item.edit_generation }
+            : {}),
+        },
       });
       toast(t("publication.pending_published"), "success");
       setConfirmTarget(null);
       reload();
+      return true;
     } catch (caught) {
+      if (path !== undefined) throw caught;
       setConfirmError(
         caught instanceof ApiError ? describeApiError(caught) : t("publication.operation_failed"),
       );
+      return false;
     } finally {
       setBusy(false);
     }
@@ -449,7 +456,17 @@ function ReadyTab() {
                       {auth.can("publication.publish") ? (
                         <IconButton
                           icon="publish"
-                          label={t("publication_publish")}
+                          label={t(
+                            item.route_path === null
+                              ? "publication.address_action"
+                              : "publication.publish_on_site",
+                          )}
+                          disabled={
+                            busy ||
+                            (item.revision_state === "WORKING" && !auth.can("revision.seal")) ||
+                            (item.route_path === null &&
+                              !(auth.can("navigation.edit") && auth.can("navigation.read")))
+                          }
                           small
                           onClick={() => setConfirmTarget(item)}
                         />
@@ -471,8 +488,16 @@ function ReadyTab() {
           </table>
         </div>
       )}
+      {confirmTarget !== null && confirmTarget.route_path === null && (
+        <PublishAddressDialog
+          entryId={confirmTarget.entry_id}
+          title={confirmTarget.title}
+          onClose={() => setConfirmTarget(null)}
+          onPublish={(path) => publishNow(confirmTarget, path)}
+        />
+      )}
       <ConfirmDialog
-        open={confirmTarget !== null}
+        open={confirmTarget !== null && confirmTarget.route_path !== null}
         onClose={() => (busy ? undefined : setConfirmTarget(null))}
         onConfirm={() => confirmTarget !== null && void publishNow(confirmTarget)}
         title={t("publish_confirm_title")}
@@ -487,7 +512,7 @@ function ReadyTab() {
                   : [{ label: t("publish_confirm_route"), value: confirmTarget.route_path }]),
               ]
         }
-        confirmLabel={t("publication_publish")}
+        confirmLabel={t("publication.publish_on_site")}
         tone="primary"
         busy={busy}
         error={confirmError}

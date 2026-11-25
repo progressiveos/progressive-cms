@@ -305,6 +305,7 @@ async function createLeadFromSubmission(
         lead_id: lead.id,
         source_type: "FORM_SUBMISSION",
         source_id: submission.id,
+        form_definition_id: definition.id,
         ...(policy.classification !== undefined ? { classification: policy.classification } : {}),
       }),
     );

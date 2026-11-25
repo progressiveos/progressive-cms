@@ -1,7 +1,6 @@
 // Mail operations (PCMS-OPS-T110; Operations spec §31). Auth + audit live
 // here; the probe/send mechanics belong to the transport (packages/
-// integrations). Diagnostics never contain credentials — the transport
-// contract guarantees that (SmtpError carries step + server reply only).
+// integrations). The provider's response text stays out of diagnostics.
 import { recordSecurityEvent } from "@pcms/auth";
 import { type ApplicationServices, auditBase, type OperationContext } from "./context.js";
 import { ApiError } from "./errors.js";
@@ -24,9 +23,22 @@ export interface MailTestOverride {
   readonly port?: number;
   readonly mode?: "smtps" | "starttls" | "plain";
   readonly username?: string;
-  /** Only when the operator typed one; otherwise the stored password (if any)
-   * is used for the probe and never echoed anywhere. */
-  readonly password?: string;
+  /** Null probes without a secret. Omission may reuse it for the same account. */
+  readonly password?: string | null;
+}
+
+function mailVerifyError(error: unknown): ApiError {
+  if (error instanceof MailSettingsError) {
+    return new ApiError(error.code, error.message, { status: 409 });
+  }
+  if (error instanceof SmtpError && error.code === "SMTP_REJECTED" && error.step === "AUTH") {
+    return new ApiError("MAIL_AUTH_REJECTED", "The SMTP server rejected authentication.", {
+      status: 502,
+    });
+  }
+  return new ApiError("MAIL_VERIFY_FAILED", "Could not verify the SMTP connection.", {
+    status: 502,
+  });
 }
 
 export async function testMailTransport(
@@ -38,31 +50,16 @@ export async function testMailTransport(
   // (defense in depth — a route without the explicit authorize call must
   // never reach the transport, T117 finding).
   app.authorize(ctx.actor, "integrations.test");
-  if (app.mailVerify === undefined) {
-    throw new ApiError("MAIL_NOT_CONFIGURED", "no mail transport is configured", { status: 503 });
-  }
-  // Owner fix: the "Test connection" action probes the values currently typed in
-  // the form (merged over the stored row so the stored password can be
-  // reused without ever displaying or saving it) — not just the last saved
-  // state.
   const override = input.override;
   if (override?.host !== undefined) {
-    const stored = await loadActiveSmtpOptions(app.pool, app.runtimeSecretBox).catch(() => null);
-    const mode = override.mode ?? stored?.mode ?? "starttls";
-    const username = override.username ?? stored?.username;
-    const password = override.password ?? stored?.password;
-    const options = {
+    const verified = await buildSmtpOptionsForProbe(app.pool, app.runtimeSecretBox, {
+      ...override,
       host: override.host,
-      port: override.port ?? stored?.port ?? (mode === "smtps" ? 465 : 587),
-      mode,
-      ...(username === undefined ? {} : { username }),
-      ...(password === undefined ? {} : { password }),
-      from: stored?.from ?? "probe@invalid",
-    };
-    const verified = await verifySmtpConnection(options).catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new ApiError("MAIL_VERIFY_FAILED", message, { status: 502 });
-    });
+    })
+      .then(verifySmtpConnection)
+      .catch((error: unknown) => {
+        throw mailVerifyError(error);
+      });
     return {
       configured: true,
       transport: "smtp",
@@ -75,13 +72,15 @@ export async function testMailTransport(
       },
     };
   }
+  if (app.mailVerify === undefined) {
+    throw new ApiError("MAIL_NOT_CONFIGURED", "no mail transport is configured", { status: 503 });
+  }
   const transport = app.mailTransport;
   if (input.to !== undefined && transport === undefined) {
     throw new ApiError("MAIL_NOT_CONFIGURED", "no mail transport is configured", { status: 503 });
   }
   const verified = await app.mailVerify().catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new ApiError("MAIL_VERIFY_FAILED", message, { status: 502 });
+    throw mailVerifyError(error);
   });
   let sent: MailTestResult["sent"] | undefined;
   if (input.to !== undefined && transport !== undefined) {
@@ -93,9 +92,10 @@ export async function testMailTransport(
           "This is a test message sent by the POST /mail/test operation " +
           `(restart-safe; recipient: ${input.to}).`,
       })
-      .catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : String(error);
-        throw new ApiError("MAIL_SEND_FAILED", message, { status: 502 });
+      .catch(() => {
+        throw new ApiError("MAIL_SEND_FAILED", "The test email could not be sent.", {
+          status: 502,
+        });
       });
     sent = { to: input.to, message_id: result.messageId };
   }
@@ -118,12 +118,12 @@ export async function testMailTransport(
 /* --- Admin-managed SMTP settings (PCMS-OPS-T130; migration 1601) --- */
 
 import {
-  buildSmtpOptionsForWrite,
-  loadActiveSmtpOptions,
+  buildSmtpOptionsForProbe,
   loadMailSettings,
   MailSettingsError,
   type MailSettingsView,
   type MailSettingsWrite,
+  SmtpError,
   saveMailSettings,
   verifySmtpConnection,
 } from "@pcms/integrations";
@@ -159,7 +159,7 @@ export interface MailSettingsInput {
   readonly port?: number;
   readonly mode?: "smtps" | "starttls" | "plain";
   readonly username?: string;
-  /** string → store; null → clear; absent → keep the stored value. */
+  /** string → store; null → clear; absent → keep for the same account. */
   readonly password?: string | null;
 }
 
@@ -184,31 +184,8 @@ export async function updateMailSettingsOp(
         ? { password: { clear: true as const } }
         : { password: { set: input.password } }),
   };
-  // Enabling verifies the connection BEFORE anything is persisted — the
-  // operator never ends up with an enabled-but-broken transport (same
-  // no-optimistic-state contract as the maintenance toggle).
-  if (input.enabled) {
-    if (input.from.length === 0 || !input.from.includes("@")) {
-      throw new ApiError("API_REQUEST_INVALID", "from must be a mailbox address", { status: 422 });
-    }
-    const candidate = await buildSmtpOptionsForWrite(app.pool, app.runtimeSecretBox, write);
-    if (candidate !== null) {
-      try {
-        await verifySmtpConnection(candidate);
-      } catch (error) {
-        const message =
-          error instanceof MailSettingsError
-            ? error.message
-            : error instanceof Error
-              ? error.message
-              : String(error);
-        throw new ApiError(
-          error instanceof MailSettingsError ? error.code : "MAIL_VERIFY_FAILED",
-          message,
-          { status: error instanceof MailSettingsError ? 409 : 502 },
-        );
-      }
-    }
+  if (input.enabled && !input.from.includes("@")) {
+    throw new ApiError("API_REQUEST_INVALID", "from must be a mailbox address", { status: 422 });
   }
   const after = await saveMailSettings(
     app.pool,
@@ -216,9 +193,8 @@ export async function updateMailSettingsOp(
     write,
     `user:${ctx.actor.id}`,
   ).catch((error: unknown) => {
-    if (error instanceof MailSettingsError) {
-      throw new ApiError(error.code, error.message, { status: 409 });
-    }
+    if (error instanceof MailSettingsError || error instanceof SmtpError)
+      throw mailVerifyError(error);
     throw error;
   });
   await recordSecurityEvent(app.pool, null, {

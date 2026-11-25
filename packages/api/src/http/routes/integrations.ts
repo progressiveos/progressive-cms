@@ -84,16 +84,20 @@ const BINDING_INPUT_SCHEMA = {
 } as const;
 
 function bindingFromWire(body: Record<string, unknown>): Record<string, unknown> {
-  const actions = (body["actions"] as readonly Record<string, unknown>[] | undefined) ?? [];
+  const actions = body["actions"] as readonly Record<string, unknown>[] | undefined;
   return {
-    eventType: body["event_type"],
+    ...(body["event_type"] === undefined ? {} : { eventType: body["event_type"] }),
     ...(body["source_filter"] === undefined ? {} : { sourceFilter: body["source_filter"] }),
     ...(body["conditions"] === undefined ? {} : { conditions: body["conditions"] }),
-    actions: actions.map((action) => ({
-      instanceId: action["instance_id"],
-      actionType: action["action_type"],
-      payloadMapping: action["payload_mapping"],
-    })),
+    ...(actions === undefined
+      ? {}
+      : {
+          actions: actions.map((action) => ({
+            instanceId: action["instance_id"],
+            actionType: action["action_type"],
+            payloadMapping: action["payload_mapping"],
+          })),
+        }),
     ...(body["enabled"] === undefined ? {} : { enabled: body["enabled"] }),
     ...(body["failure_policy"] === undefined
       ? {}
@@ -374,7 +378,7 @@ export function makeIntegrationsRoutes(): ApiRoute[] {
           properties: { bindingId: { type: "string", pattern: "^[0-9a-f-]{36}$" } },
           required: ["bindingId"],
         },
-        bodySchema: BINDING_INPUT_SCHEMA,
+        bodySchema: { ...BINDING_INPUT_SCHEMA, required: [] },
       },
       async handle(app, ctx, request) {
         const params = request.params as { bindingId: string };
@@ -402,6 +406,14 @@ export function makeIntegrationsRoutes(): ApiRoute[] {
           properties: {
             status: { type: "string", maxLength: 24 },
             limit: { type: "string", pattern: "^[0-9]+$" },
+            instance_id: {
+              type: "string",
+              pattern: "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            },
+            binding_id: {
+              type: "string",
+              pattern: "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            },
           },
         },
       },
@@ -411,6 +423,10 @@ export function makeIntegrationsRoutes(): ApiRoute[] {
           listIntegrationDeliveries(a, c, {
             ...(typeof query["status"] === "string" ? { status: query["status"] } : {}),
             ...(typeof query["limit"] === "string" ? { limit: Number(query["limit"]) } : {}),
+            ...(typeof query["instance_id"] === "string"
+              ? { instance_id: query["instance_id"] }
+              : {}),
+            ...(typeof query["binding_id"] === "string" ? { binding_id: query["binding_id"] } : {}),
           }),
         );
       },

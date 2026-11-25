@@ -2427,7 +2427,7 @@ export function makeMutationRoutes(): ApiRoute[] {
         url: "/publications/publish",
         operationId: "publish_revision",
         summary:
-          "Direct single-entity publish with generation CAS. Entries WITHOUT a live public route are rejected (409 PUBLICATION_ROUTE_MISSING) — first publish goes through a changeset with a route_operation.",
+          "Publish with generation CAS. on_site requires a public address and can atomically assign it and seal the draft.",
         tag: "publication",
         auth: "authenticated",
         permission: "publication.publish",
@@ -2449,6 +2449,14 @@ export function makeMutationRoutes(): ApiRoute[] {
             // flow (unknown contexts create their own counter silently).
             context: { type: "string", maxLength: 32 },
             reason: { type: "string", maxLength: 500 },
+            on_site: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                path: { type: "string", minLength: 1, maxLength: 500 },
+                expected_edit_generation: { type: "integer", minimum: 0 },
+              },
+            },
           },
         },
       },

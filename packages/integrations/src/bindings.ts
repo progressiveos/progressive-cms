@@ -11,7 +11,8 @@ import {
   validateConditions,
   validatePayloadMapping,
 } from "./conditions.js";
-import { type ConnectorRegistry, connectorAction } from "./connectors.js";
+import { type ConnectorRegistry, connectorAction, validateConnectorPayload } from "./connectors.js";
+import { LEAD_EMAIL_ACTION } from "./email.js";
 import { IntegrationError } from "./errors.js";
 import type { IntegrationInstanceService } from "./instances.js";
 
@@ -118,19 +119,45 @@ export function createIntegrationBindingService(deps: {
         );
       }
       const definition = registry.get(instance.connectorType);
-      if (
-        definition === undefined ||
-        connectorAction(definition, action.actionType) === undefined
-      ) {
+      const descriptor =
+        definition === undefined ? undefined : connectorAction(definition, action.actionType);
+      if (descriptor === undefined) {
         throw new IntegrationError(
           "INTEGRATION_ACTION_UNKNOWN",
           `actions/${index}: connector "${instance.connectorType}" does not support action "${action.actionType}"`,
         );
       }
+      const payloadMapping = validatePayloadMapping(action.payloadMapping);
+      if (action.actionType === LEAD_EMAIL_ACTION) {
+        const id = payloadMapping["lead_id"];
+        const to = payloadMapping["to"];
+        if (
+          input.eventType !== "LeadCreated" ||
+          Object.keys(payloadMapping).length !== 2 ||
+          id === undefined ||
+          !("$event" in id) ||
+          id.$event !== "lead_id" ||
+          to === undefined ||
+          !("$literal" in to) ||
+          validateConnectorPayload(
+            descriptor.payloadSchema,
+            {
+              lead_id: "00000000-0000-0000-0000-000000000000",
+              to: to.$literal,
+            },
+            "payload",
+          ).length > 0
+        ) {
+          throw new IntegrationError(
+            "INTEGRATION_BINDING_INVALID",
+            "New lead email needs a LeadCreated event and a single explicitly configured recipient address.",
+          );
+        }
+      }
       out.push({
         instanceId: action.instanceId,
         actionType: action.actionType,
-        payloadMapping: validatePayloadMapping(action.payloadMapping),
+        payloadMapping,
       });
     }
     // A disabled instance is allowed in a binding (configure first, enable
@@ -178,6 +205,7 @@ export function createIntegrationBindingService(deps: {
         readonly enabled?: boolean;
         readonly failurePolicy?: IntegrationBindingInput["failurePolicy"];
       },
+      authorizeActions?: (actions: readonly BindingAction[]) => void,
     ): Promise<IntegrationBinding> {
       const current = await pool.query<BindingRow>(
         `SELECT * FROM integration_binding WHERE id = $1`,
@@ -187,10 +215,12 @@ export function createIntegrationBindingService(deps: {
         throw new IntegrationError("INTEGRATION_BINDING_NOT_FOUND", `binding ${id} not found`);
       }
       const existing = rowToBinding(current.rows[0]!);
+      const eventType = patch.eventType ?? existing.eventType;
       const actions =
-        patch.actions === undefined
+        patch.actions === undefined && eventType === existing.eventType
           ? existing.actions
-          : await validateActions({ eventType: existing.eventType, actions: patch.actions });
+          : await validateActions({ eventType, actions: patch.actions ?? existing.actions });
+      authorizeActions?.(actions);
       const conditions =
         patch.conditions === undefined ? existing.conditions : validateConditions(patch.conditions);
       const failurePolicy =
@@ -205,7 +235,7 @@ export function createIntegrationBindingService(deps: {
          RETURNING *`,
         [
           id,
-          patch.eventType ?? existing.eventType,
+          eventType,
           patch.sourceFilter === undefined ? existing.sourceFilter : patch.sourceFilter,
           JSON.stringify(conditions),
           JSON.stringify(actions),

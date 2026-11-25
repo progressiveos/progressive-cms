@@ -45,8 +45,13 @@ import {
   writeOutboxEvent,
 } from "@pcms/publication";
 import type { RevisionRecord } from "@pcms/revisions";
-import { createSiteLocalizationService } from "@pcms/routing";
+import {
+  createSiteLocalizationService,
+  localizedRoutePath,
+  normalizeStoredPath,
+} from "@pcms/routing";
 import { createThemeDiscovery, ThemeInstallError, validateThemeDir } from "@pcms/themes";
+import { adminEntryRouteJoins } from "./admin-entry-address.js";
 import {
   type ApplicationServices,
   auditBase,
@@ -444,6 +449,10 @@ export async function sealRevision(
   input: SealInput,
 ): Promise<RevisionRecord> {
   requirePermission(app, ctx, "revision.seal");
+  return app.revisions.sealRevision(await prepareSealRevision(app, input));
+}
+
+async function prepareSealRevision(app: ApplicationServices, input: SealInput) {
   // Sidecar: the effective SEO document rides with the sealed snapshot
   // (Publication spec §52 semantics) when one exists for the entry.
   const revision = await app.revisions.requireRevision(app.pool, input.revision_id as StableId);
@@ -466,13 +475,13 @@ export async function sealRevision(
     ...(seoDocument === null ? {} : { seo: seoDocument }),
     ...(templateSnapshot === null ? {} : { template_key: templateSnapshot }),
   };
-  return app.revisions.sealRevision({
+  return {
     revisionId: input.revision_id as StableId,
     ...(input.expected_edit_generation === undefined
       ? {}
       : { expectedEditGeneration: input.expected_edit_generation }),
     ...(Object.keys(sidecar).length === 0 ? {} : { sidecar }),
-  });
+  };
 }
 
 export async function archiveEntry(
@@ -1144,6 +1153,7 @@ export interface DirectPublishInput {
   readonly expected_generation: number;
   readonly context?: string;
   readonly reason?: string;
+  readonly on_site?: { readonly path?: string; readonly expected_edit_generation?: number };
 }
 
 export async function publishRevision(
@@ -1155,6 +1165,11 @@ export async function publishRevision(
   if (input.entity_type === "entry") {
     await forbidFolderEntry(app, input.entity_id as string, "published");
   }
+  if (input.on_site !== undefined) {
+    app.authorization.authorizeSite(ctx.actor, app.defaultSiteKey);
+    if (input.on_site.expected_edit_generation !== undefined)
+      requirePermission(app, ctx, "revision.seal");
+  }
   // OG contract (publish materialization point): the og-v1 derivative for
   // the entry's declared og image physically exists before publish succeeds.
   if (input.entity_type === "entry") {
@@ -1165,7 +1180,7 @@ export async function publishRevision(
       await materializeOgDerivative(app, socialAssetId);
     }
   }
-  return app.publications.publish({
+  const publication = {
     entityType: input.entity_type,
     entityId: input.entity_id as StableId,
     targetRevisionId: input.target_revision_id as StableId,
@@ -1173,6 +1188,98 @@ export async function publishRevision(
     actor: publicationActorFrom(ctx),
     ...(input.context === undefined ? {} : { context: input.context }),
     ...(input.reason === undefined ? {} : { reason: input.reason }),
+  };
+  if (input.on_site === undefined) return app.publications.publish(publication);
+
+  const site = await app.routes.findSiteByKey(app.defaultSiteKey);
+  if (site === null) throw new ApiError("SITE_NOT_FOUND", "site not found", { status: 404 });
+  const { path, expected_edit_generation } = input.on_site;
+  const requestedPath =
+    path === undefined
+      ? undefined
+      : normalizeStoredPath(path.trim(), await app.routes.getPolicy(site.id));
+  const seal =
+    expected_edit_generation === undefined
+      ? null
+      : await prepareSealRevision(app, {
+          revision_id: input.target_revision_id,
+          expected_edit_generation,
+        });
+  const routeLocale =
+    input.context === undefined || input.context === "default" ? site.defaultLocale : input.context;
+  return app.pool.withTransaction(async (tx) => {
+    const entry = (
+      await tx.query<{ archived_at: Date | null }>(
+        "SELECT archived_at FROM entries WHERE id = $1 FOR UPDATE",
+        [publication.entityId],
+      )
+    ).rows[0];
+    if (entry === undefined)
+      throw new ApiError("ENTRY_NOT_FOUND", "entry not found", { status: 404 });
+    if (entry.archived_at !== null)
+      throw new ApiError("ENTRY_ARCHIVED", "restore the entry before publishing", { status: 409 });
+    const binding = (
+      await tx.query<{ home_entry_id: string | null; domain_id: string | null }>(
+        `SELECT site.home_entry_id, domain.id AS domain_id FROM sites site
+       LEFT JOIN domain_bindings domain ON domain.site_id = site.id AND domain.is_primary
+       WHERE site.id = $1 FOR SHARE OF site`,
+        [site.id],
+      )
+    ).rows[0];
+    if (binding === undefined)
+      throw new ApiError("SITE_NOT_FOUND", "site not found", { status: 404 });
+    const home =
+      binding.home_entry_id === publication.entityId && routeLocale === site.defaultLocale;
+    const routes = await tx.query<{ path: string; target_id: string; target_type: string }>(
+      `SELECT path, target_id, target_type FROM routes WHERE site_id = $1 AND locale = $2
+       AND (domain_binding_id IS NULL OR domain_binding_id = $3)
+       AND retired_at IS NULL AND is_canonical
+       AND ((target_type = 'entry' AND target_id = $4) OR path = $5)
+       ORDER BY (domain_binding_id IS NOT NULL) DESC, created_at DESC, id FOR SHARE`,
+      [site.id, routeLocale, binding.domain_id, publication.entityId, requestedPath ?? null],
+    );
+    const active = home
+      ? "/"
+      : routes.rows.find(
+          (route) => route.target_type === "entry" && route.target_id === publication.entityId,
+        )?.path;
+    if (requestedPath !== undefined && active !== undefined && active !== requestedPath) {
+      throw new ApiError("PUBLICATION_ADDRESS_CHANGED", "the entry already has a public address", {
+        status: 409,
+      });
+    }
+    let publishedPath = active;
+    if (publishedPath === undefined) {
+      requirePermission(app, ctx, "navigation.edit");
+      if (requestedPath === undefined)
+        throw new ApiError("PUBLICATION_ADDRESS_REQUIRED", "choose an address before publishing", {
+          status: 422,
+        });
+      const historical = await tx.query(
+        `SELECT 1 FROM route_history
+        WHERE site_id = $1 AND locale = $2 AND old_path = $3 AND retired_at IS NULL`,
+        [site.id, routeLocale, requestedPath],
+      );
+      if (routes.rows.length > 0 || historical.rows.length > 0)
+        throw new ApiError("ROUTE_COLLISION", "this address is already in use", { status: 409 });
+      const route = await app.routes.activateRouteWithinTx(tx, {
+        siteId: site.id,
+        locale: routeLocale,
+        path: requestedPath,
+        targetType: "entry",
+        targetId: publication.entityId,
+      });
+      publishedPath = route.path;
+    }
+    if (seal !== null) await app.revisions.sealRevisionWithinTx(tx, seal);
+    const result = await app.publications.publishWithinTx(tx, publication);
+    return {
+      ...result,
+      public_path: localizedRoutePath({
+        path: publishedPath,
+        locale: routeLocale === site.defaultLocale ? "x-default" : routeLocale,
+      }),
+    };
   });
 }
 
@@ -1355,6 +1462,8 @@ export interface ContentTreeItem {
   readonly has_working: boolean;
   readonly working_revision_id: string | null;
   readonly has_publication: boolean;
+  /** Explicit site homepage binding. */
+  readonly is_home: boolean;
   /** Canonical public path of the entry, null when not routed (2026-09-29). */
   readonly route_path: string | null;
 }
@@ -1382,14 +1491,19 @@ export async function listContentTree(
     title: string | null;
     working_revision_id: string | null;
     has_publication: boolean;
+    is_home: boolean;
     route_path: string | null;
+    route_locale: string | null;
   }>(
     `SELECT e.id, e.content_type_id, e.entry_kind, e.template_key, e.parent_entry_id, e.created_at, e.archived_at, e.locale,
             rev.title,
             wr.id AS working_revision_id,
             pub.entity_id IS NOT NULL AS has_publication,
-            rt.path AS route_path
+            COALESCE(site.home_entry_id = e.id, FALSE) AS is_home,
+            rt.path AS route_path, rt.locale AS route_locale
      FROM entries e
+     LEFT JOIN sites site ON site.key = $4
+     ${adminEntryRouteJoins}
      LEFT JOIN LATERAL (
        SELECT r.payload->'fields'->>'title' AS title
        FROM revisions r
@@ -1406,17 +1520,10 @@ export async function listContentTree(
        WHERE p.entity_type = 'entry' AND p.entity_id = e.id AND p.state = 'PUBLISHED'
        LIMIT 1
      ) pub ON TRUE
-     LEFT JOIN LATERAL (
-       SELECT r2.path FROM routes r2
-       WHERE r2.site_id = (SELECT id FROM sites ORDER BY id LIMIT 1)
-         AND r2.target_type = 'entry' AND r2.target_id = e.id::text
-         AND r2.retired_at IS NULL AND r2.is_canonical
-       ORDER BY r2.created_at DESC LIMIT 1
-     ) rt ON TRUE
      WHERE ($1::boolean OR e.archived_at IS NULL)
      ORDER BY e.created_at ASC, e.id ASC
      LIMIT $2 OFFSET $3`,
-    [input.include_archived === true, page.limit + 1, offset],
+    [input.include_archived === true, page.limit + 1, offset, app.defaultSiteKey],
   );
   const items = result.rows.slice(0, page.limit).map((row) => ({
     entry_id: row.id,
@@ -1431,9 +1538,14 @@ export async function listContentTree(
     has_working: row.working_revision_id !== null,
     working_revision_id: row.working_revision_id,
     has_publication: row.has_publication,
+    is_home: row.is_home,
     // Canonical public path (2026-09-29 site-developer report: slugs were
     // unguessable — the tree now carries the live route, null when unrouted).
-    route_path: row.route_path,
+    route_path: row.is_home
+      ? "/"
+      : row.route_path === null || row.route_locale === null
+        ? null
+        : localizedRoutePath({ path: row.route_path, locale: row.route_locale }),
   }));
   const hasMore = result.rows.length > page.limit;
   return {
@@ -1821,6 +1933,7 @@ export async function getEntrySeo(
   input: { readonly entry_id: string },
 ): Promise<{ document: unknown | null }> {
   requirePermission(app, ctx, "seo.read");
+  app.authorization.authorizeSite(ctx.actor, app.defaultSiteKey);
   const document = await app.seo.getDocument(input.entry_id as never);
   return { document };
 }
@@ -1831,6 +1944,7 @@ export async function updateEntrySeo(
   input: { readonly entry_id: string; readonly document: unknown },
 ): Promise<{ ok: true }> {
   requirePermission(app, ctx, "seo.edit");
+  app.authorization.authorizeSite(ctx.actor, app.defaultSiteKey);
   await forbidFolderEntry(app, input.entry_id as never, "given an SEO document");
   const document = input.document as { canonical_override?: unknown } | null;
   if (
@@ -1953,7 +2067,8 @@ export async function getEntryRoute(
   requirePermission(app, ctx, "navigation.read");
   const entry = await app.entries.getEntry(input.entry_id as never);
   const site = await app.routes.ensureSite(app.defaultSiteKey);
-  const activeRoute = await findActiveEntryRoute(app, site.id, entry.id as never);
+  const isHome = site.homeEntryId === entry.id;
+  const activeRoute = isHome ? { path: "/" } : await findActiveEntryRoute(app, site.id, entry.id);
   // The entry's URL history = redirects whose target is (or leads to) any
   // path this entry has ever held. changeRoute records target_type='path',
   // so match against every path ever routed to the entry (M04 semantics).
@@ -2003,10 +2118,7 @@ export async function getEntryRoute(
         ? null
         : {
             path: activeRoute.path,
-            is_home:
-              site.homeEntryId !== undefined &&
-              site.homeEntryId !== null &&
-              site.homeEntryId === entry.id,
+            is_home: isHome,
           },
     proposal,
     history: entryHistory.map((record) => ({
@@ -2774,7 +2886,9 @@ export async function listRolesOp(
   presets: Record<string, readonly string[]>;
 }> {
   requirePermission(app, ctx, "roles.read");
-  const { createRoleService, AGENT_SCOPE_PRESETS, listRegisteredPermissions } = await import("@pcms/auth");
+  const { createRoleService, AGENT_SCOPE_PRESETS, listRegisteredPermissions } = await import(
+    "@pcms/auth"
+  );
   const roles = await createRoleService(app.pool).listRoles();
   return {
     roles: roles.map((role) => ({

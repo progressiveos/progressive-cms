@@ -1,11 +1,29 @@
 import { defineFragment } from "../fragment.js";
 export const privacy = defineFragment(
   {
-    "privacy.title": "Персональные данные: адресные операции",
+    "privacy.title": "Персональные данные",
     "privacy.explanation":
-      "Инструменты по решению владельца. Выберите запись и действие, проверьте затрагиваемые копии, затем явно примените. Эти настройки не блокируют работу сайта.",
+      "Выполняйте операции с конкретной записью по решению владельца. Сначала выберите запись и действие, затем проверьте, какие копии оно затронет.",
+    "privacy.choose_record": "Выберите запись",
+    "privacy.browse_submission": "Открыть ответы форм",
+    "privacy.browse_quiz_run": "Открыть прохождения квизов",
+    "privacy.browse_lead": "Открыть лиды",
+    "privacy.browse_hint":
+      "Откройте нужную запись по дате и нажмите «Действия с персональными данными».",
+    "privacy.browse_denied":
+      "Для просмотра этого списка нужны права на чтение. Если ID записи уже известен, введите его ниже.",
+    "privacy.record_id_hint":
+      "Вставьте ID конкретного ответа, прохождения или лида. При переходе из его карточки ID подставляется автоматически.",
+    "privacy.open_record": "Открыть запись от {date}",
+    "privacy.record_tools": "Действия с персональными данными",
+    "privacy.choose_action": "Выберите действие",
+    "privacy.review": "Проверьте затрагиваемые копии",
+    "privacy.review_hint":
+      "Проверка покажет исходную запись и связанные копии. Данные изменятся только после применения.",
+    "privacy.preview_source": "Исходная запись — {type}, {id}",
+    "privacy.result": "Результат операции",
     "privacy.entity": "Тип записи",
-    "privacy.submission": "Заявка формы",
+    "privacy.submission": "Ответ формы",
     "privacy.quiz_run": "Прохождение квиза",
     "privacy.lead": "Лид",
     "privacy.record_id": "ID записи",
@@ -36,9 +54,26 @@ export const privacy = defineFragment(
       "Адресно исправлять, блокировать и удалять персональные данные; фиксировать обработку внешних копий. Выдавать осознанно.",
   },
   {
-    "privacy.title": "Personal data: addressed operations",
+    "privacy.title": "Personal data",
     "privacy.explanation":
-      "Owner-controlled tools. Select a record and action, review affected copies, then explicitly apply. These controls do not gate normal site operation.",
+      "Act on a specific record at the owner's direction. Select a record and action, then review which copies it affects.",
+    "privacy.choose_record": "Choose a record",
+    "privacy.browse_submission": "Open form responses",
+    "privacy.browse_quiz_run": "Open quiz runs",
+    "privacy.browse_lead": "Open leads",
+    "privacy.browse_hint": "Open the record by its date, then choose Personal data actions.",
+    "privacy.browse_denied":
+      "Reading this list requires permission. If you already have the record ID, enter it below.",
+    "privacy.record_id_hint":
+      "Paste the ID of a specific response, run, or lead. Opening this page from the record fills in its ID.",
+    "privacy.open_record": "Open record dated {date}",
+    "privacy.record_tools": "Personal data actions",
+    "privacy.choose_action": "Choose an action",
+    "privacy.review": "Review affected copies",
+    "privacy.review_hint":
+      "Preview shows the source record and related copies. Data changes only when you apply the action.",
+    "privacy.preview_source": "Source record — {type}, {id}",
+    "privacy.result": "Operation result",
     "privacy.entity": "Record type",
     "privacy.submission": "Form submission",
     "privacy.quiz_run": "Quiz run",

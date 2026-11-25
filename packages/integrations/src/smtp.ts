@@ -129,12 +129,12 @@ class SmtpSession {
   private async command(verb: string, payload: string | undefined, expect: number): Promise<Reply> {
     this.socket.write((payload === undefined ? verb : `${verb} ${payload}`) + "\r\n");
     const reply = await this.readReply();
-    if (Math.floor(reply.code / 100) !== Math.floor(expect / 100)) {
-      throw new SmtpError(
-        "SMTP_REJECTED",
-        verb.split(" ")[0]!,
-        `${reply.code} ${reply.lines.join(" ").slice(0, 200)}`,
-      );
+    if (
+      expect === 235
+        ? reply.code !== expect
+        : Math.floor(reply.code / 100) !== Math.floor(expect / 100)
+    ) {
+      throw new SmtpError("SMTP_REJECTED", verb.split(" ")[0]!, String(reply.code));
     }
     return reply;
   }
@@ -204,7 +204,12 @@ class SmtpSession {
     }
     if (options.username !== undefined && options.password !== undefined) {
       const token = Buffer.from(`\0${options.username}\0${options.password}`).toString("base64");
-      await session.command("AUTH PLAIN", token, 235);
+      try {
+        await session.command("AUTH PLAIN", token, 235);
+      } catch (error) {
+        session.socket.destroy();
+        throw error;
+      }
       session.authenticated = true;
     }
     return session;

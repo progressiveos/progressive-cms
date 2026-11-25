@@ -159,7 +159,7 @@ export async function previewSeo(
           url: canonical.url,
           date_published: request.facts.published_at ?? null,
           date_modified: request.facts.modified_at ?? null,
-          author: null,
+          author: request.document?.author ?? null,
           publisher:
             cleanOrigin === null || request.identity === null
               ? null

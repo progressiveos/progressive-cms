@@ -1013,6 +1013,7 @@ export function makeDiscoveryRoutes(): ApiRoute[] {
         // Social preview is a materialization point (OG contract §3): the
         // og-v1/favicon-v1 derivatives are generated here so the preview
         // shows the real result, same as publication validate/publish.
+        app.authorization.authorizeSite(ctx.actor, app.defaultSiteKey);
         const preview = await app.seoDiscovery.previewSeoFor(entryId, {
           openGraph: true,
           materializeSocial: true,
@@ -1037,6 +1038,7 @@ export function makeDiscoveryRoutes(): ApiRoute[] {
         app.authorize(ctx.actor, "seo.read");
         const query = request.query as { entry_id?: unknown };
         const entryId = stableId(query.entry_id, "entry_id");
+        app.authorization.authorizeSite(ctx.actor, app.defaultSiteKey);
         const preview = await app.seoDiscovery.previewSeoFor(entryId);
         if (preview === null) {
           throw new ApiError("API_NOT_FOUND", "entry does not exist", { status: 404 });

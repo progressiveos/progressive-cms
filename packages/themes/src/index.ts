@@ -139,6 +139,7 @@ export {
   isRichTextDocument,
   renderRichText,
   renderRichTextInProps,
+  type RichTextResolvedImage,
 } from "./render/richtext-renderer.js";
 export {
   assertTemplateAcceptance,

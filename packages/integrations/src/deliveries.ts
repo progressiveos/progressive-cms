@@ -388,6 +388,7 @@ export function createDeliveryService(deps: {
       readonly status?: DeliveryStatus;
       readonly eventId?: string;
       readonly instanceId?: string;
+      readonly bindingId?: string;
       readonly limit?: number;
       readonly before?: string;
     }): Promise<readonly IntegrationDelivery[]> {
@@ -404,6 +405,10 @@ export function createDeliveryService(deps: {
       if (options?.instanceId !== undefined) {
         params.push(options.instanceId);
         conditions.push(`instance_id = $${params.length}`);
+      }
+      if (options?.bindingId !== undefined) {
+        params.push(options.bindingId);
+        conditions.push(`binding_id = $${params.length}`);
       }
       if (options?.before !== undefined) {
         params.push(options.before);

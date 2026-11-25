@@ -192,32 +192,36 @@ export function Input(props: Omit<InputHTMLAttributes<HTMLInputElement>, "id">) 
 
 export function Textarea(props: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "id">) {
   const field = useFieldControl();
+  const { "aria-describedby": describedBy, ...rest } = props;
   if (field === null) {
     return <textarea className="pcms-textarea" {...props} />;
   }
+  const described = [field.describedBy, describedBy].filter(Boolean).join(" ");
   return (
     <textarea
       id={field.id}
       className="pcms-textarea"
-      aria-describedby={field.describedBy}
+      aria-describedby={described === "" ? undefined : described}
       aria-invalid={field.invalid || undefined}
-      {...props}
+      {...rest}
     />
   );
 }
 
 export function Select(props: Omit<SelectHTMLAttributes<HTMLSelectElement>, "id">) {
   const field = useFieldControl();
+  const { "aria-describedby": describedBy, ...rest } = props;
   if (field === null) {
     return <select className="pcms-select" {...props} />;
   }
+  const described = [field.describedBy, describedBy].filter(Boolean).join(" ");
   return (
     <select
       id={field.id}
       className="pcms-select"
-      aria-describedby={field.describedBy}
+      aria-describedby={described === "" ? undefined : described}
       aria-invalid={field.invalid || undefined}
-      {...props}
+      {...rest}
     />
   );
 }
@@ -433,6 +437,7 @@ export function IconButton(props: {
   readonly testid?: string;
   readonly className?: string;
   readonly ariaExpanded?: boolean;
+  readonly "aria-describedby"?: string;
   readonly ref?: Ref<HTMLButtonElement>;
 }) {
   const classes = [
@@ -450,7 +455,8 @@ export function IconButton(props: {
       type="button"
       className={classes}
       aria-label={props.label}
-      title={props.label}
+      aria-describedby={props["aria-describedby"]}
+      title={props["aria-describedby"] === undefined ? props.label : undefined}
       aria-pressed={props.active === true ? true : undefined}
       aria-expanded={props.ariaExpanded}
       disabled={props.disabled}

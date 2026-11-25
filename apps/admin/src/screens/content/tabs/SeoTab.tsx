@@ -29,6 +29,11 @@ interface SeoDocumentWire {
   readonly social_description: string | null;
   readonly social_image: { readonly asset_id: string } | null;
   readonly structured_data_type_hint: string | null;
+  readonly author?: {
+    readonly type: "Person" | "Organization";
+    readonly name: string;
+    readonly url?: string | null;
+  } | null;
 }
 
 interface EntryMarkdownWire {
@@ -248,11 +253,18 @@ export function SeoTab(props: { readonly entryId: string }) {
   const title = resolved?.resolved.title.value ?? document.seo_title ?? t("seo.default_title");
   const description = resolved?.resolved.description.value ?? document.meta_description ?? "";
   const canonical = resolved?.canonical ?? document.canonical_override ?? `${origin}/…`;
+  const author = document.author;
 
   return (
     <div data-testid="seo-tab">
       <div className="pcms-columns pcms-columns--tree">
-        <div>
+        <form
+          aria-label={t("seo.overrides_title")}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!busy) void save();
+          }}
+        >
           {markdown?.globalEnabled ? (
             <section className="pcms-panel" data-testid="entry-markdown-settings">
               <h3>{t("markdown.entry_title")}</h3>
@@ -372,15 +384,55 @@ export function SeoTab(props: { readonly entryId: string }) {
               <option value="blog_posting">{t("seo.type_blog_posting")}</option>
             </Select>
           </Field>
+          <Field label={t("seo.author_type")} hint={t("seo.author_hint")}>
+            <Select
+              value={author?.type ?? ""}
+              onChange={(event) => {
+                const type = event.target.value;
+                set({
+                  author:
+                    type === "Person" || type === "Organization"
+                      ? { ...author, name: author?.name ?? "", type }
+                      : null,
+                });
+              }}
+            >
+              <option value="">{t("seo.author_none")}</option>
+              <option value="Person">{t("seo.author_person")}</option>
+              <option value="Organization">{t("seo.author_organization")}</option>
+            </Select>
+          </Field>
+          {author == null ? null : (
+            <>
+              <Field label={t("seo.author_name")} required>
+                <Input
+                  required
+                  maxLength={1000}
+                  value={author.name}
+                  onChange={(event) => set({ author: { ...author, name: event.target.value } })}
+                />
+              </Field>
+              <Field label={t("seo.author_url")} optional hint={t("seo.author_url_hint")}>
+                <Input
+                  type="url"
+                  maxLength={2048}
+                  value={author.url ?? ""}
+                  onChange={(event) =>
+                    set({ author: { ...author, url: event.target.value || null } })
+                  }
+                />
+              </Field>
+            </>
+          )}
           <div className="pcms-actions-row">
-            <Button variant="primary" disabled={busy} onClick={() => void save()}>
+            <Button type="submit" variant="primary" disabled={busy}>
               {t("seo.save_button")}
             </Button>
             {resolved !== null ? (
               <Button onClick={() => setLdOpen(true)}>{t("seo.jsonld_link")}</Button>
             ) : null}
           </div>
-        </div>
+        </form>
 
         <div>
           <h3>{t("seo.serp_title")}</h3>

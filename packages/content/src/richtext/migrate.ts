@@ -13,7 +13,10 @@ import { validateRichText } from "./ast.js";
 import type { RichTextNode } from "./markdown.js";
 
 /** Validated discovery is shared by revision snapshots and application composition. */
-export function collectRichTextMediaIds(document: unknown): string[] {
+export function collectRichTextMediaIds(
+  document: unknown,
+  onImageSource?: (src: string) => void,
+): string[] {
   const result = validateRichText(document);
   if (!result.ok)
     throw new ContentError("RICHTEXT_INVALID", "Cannot inspect invalid RichText", {
@@ -21,7 +24,10 @@ export function collectRichTextMediaIds(document: unknown): string[] {
     });
   const ids = new Set<string>();
   const walk = (node: RichTextNode): void => {
-    if (node.type === "image" && typeof node.media_id === "string") ids.add(node.media_id);
+    if (node.type === "image") {
+      if (typeof node.media_id === "string") ids.add(node.media_id);
+      else if (typeof node.src === "string") onImageSource?.(node.src);
+    }
     if (Array.isArray(node.content)) for (const child of node.content) walk(child as RichTextNode);
     if (Array.isArray(node.caption)) for (const child of node.caption) walk(child as RichTextNode);
   };

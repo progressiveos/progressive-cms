@@ -21,7 +21,15 @@ interface EntryRouteWire {
   }[];
 }
 
-export function RouteTab(props: { readonly entryId: string }) {
+export function RouteTab(props: {
+  readonly entryId: string;
+  readonly routePath: string | null;
+  readonly onSite: boolean;
+  readonly canPublishWithAddress: boolean;
+  readonly onPublishWithAddress: () => void;
+  readonly publishing: boolean;
+  readonly onRouteChanged: () => void;
+}) {
   const auth = useAuth();
   const toast = useToast();
   const [view, setView] = useState<EntryRouteWire | null>(null);
@@ -40,7 +48,8 @@ export function RouteTab(props: { readonly entryId: string }) {
       .catch(() => setError(t("route.load_failed")));
   }, [props.entryId]);
 
-  useEffect(reload, [reload]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh when the editor assigns an address.
+  useEffect(reload, [reload, props.routePath]);
 
   if (error !== null) {
     return (
@@ -53,7 +62,7 @@ export function RouteTab(props: { readonly entryId: string }) {
   if (view === null) return <Spinner />;
 
   const changeUnsaved = view.current !== null && newPath !== view.current.path;
-  const canChange = auth.can("navigation.edit") && view.current !== null;
+  const canChange = auth.can("navigation.edit") && view.current !== null && !view.current.is_home;
 
   const applyChange = async () => {
     setBusy(true);
@@ -68,6 +77,7 @@ export function RouteTab(props: { readonly entryId: string }) {
       );
       setConfirming(false);
       reload();
+      props.onRouteChanged();
     } catch {
       toast(t("route.change_failed_toast"), "error");
     } finally {
@@ -78,9 +88,8 @@ export function RouteTab(props: { readonly entryId: string }) {
   return (
     <div data-testid="route-tab" className="pcms-screen">
       <div className="pcms-toolbar">
-        {view.current === null ? (
-          <Badge>{t("route.badge_no_path")}</Badge>
-        ) : view.current.is_home ? (
+        {!props.onSite && <Badge tone="warning">{t("publication.offline")}</Badge>}
+        {view.current === null ? null : view.current.is_home ? (
           <Badge tone="success">{t("route.badge_home")}</Badge>
         ) : (
           <Badge tone="accent">{view.current.path}</Badge>
@@ -88,21 +97,32 @@ export function RouteTab(props: { readonly entryId: string }) {
         <span className="pcms-toolbar__spacer" />
       </div>
 
-      <Field
-        label={t("route.path_label")}
-        hint={
-          view.current === null
-            ? t("route.hint_proposal", { proposal: view.proposal })
-            : t("route.hint_after_publish")
-        }
-      >
-        <Input
-          value={newPath}
-          onChange={(event) => setNewPath(event.target.value)}
-          disabled={!canChange}
-          maxLength={500}
-        />
-      </Field>
+      {view.current === null ? (
+        <div className="pcms-panel">
+          <h3>{t("publication.no_address_title")}</h3>
+          <p>{t("publication.address_explanation")}</p>
+          <Button
+            variant="primary"
+            disabled={!props.canPublishWithAddress || props.publishing}
+            onClick={props.onPublishWithAddress}
+          >
+            {t("publication.address_action")}
+          </Button>
+          {!props.canPublishWithAddress && <p>{t("editor_publish_no_permission")}</p>}
+        </div>
+      ) : (
+        <Field
+          label={t(props.onSite ? "route.path_label" : "publication.assigned_address")}
+          hint={t(view.current.is_home ? "route.hint_home" : "route.hint_after_publish")}
+        >
+          <Input
+            value={newPath}
+            onChange={(event) => setNewPath(event.target.value)}
+            disabled={!canChange}
+            maxLength={500}
+          />
+        </Field>
+      )}
       {canChange ? (
         <div className="pcms-actions-row">
           <Button disabled={!changeUnsaved || busy} onClick={() => setConfirming(true)}>

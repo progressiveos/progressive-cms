@@ -174,5 +174,6 @@ export const EXTENSION_ITEM_ICONS: Readonly<Record<string, AdminIconName>> = {
   "interactions-submissions": "submissions",
   "interactions-quiz-runs": "quizRuns",
   "interactions-leads": "leads",
+  "interactions-privacy": "access",
   "extensions-overview": "extensions",
 };

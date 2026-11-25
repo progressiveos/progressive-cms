@@ -1,107 +1,238 @@
-// Tooltip (redesign spec §21): text-only, hover + keyboard focus, ~300ms open
-// delay, Escape dismiss, fixed positioning via portal (overflow-safe).
-// Interactive content belongs in a Popover, not here. The anchor span carries
-// the events; React focus handlers bubble (focusin), so wrapped controls work
-// untouched.
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  Children,
+  cloneElement,
+  Fragment,
+  isValidElement,
+  type MouseEventHandler,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
+import { Icon } from "./ui.js";
+import "./tooltip.css";
 
 type Placement = "top" | "bottom" | "left" | "right";
 
 const OPEN_DELAY_MS = 300;
-const CLOSE_DELAY_MS = 80;
+const CLOSE_DELAY_MS = 150;
+const GAP = 8;
+const OPPOSITE: Record<Placement, Placement> = {
+  top: "bottom",
+  bottom: "top",
+  left: "right",
+  right: "left",
+};
 
-function position(anchor: DOMRect, tip: HTMLElement, placement: Placement): void {
-  const gap = 8;
+function position(anchor: DOMRect, tip: HTMLElement, preferred: Placement): void {
   const { width, height } = tip.getBoundingClientRect();
-  let top: number;
-  let left: number;
-  switch (placement) {
-    case "bottom":
-      top = anchor.bottom + gap;
-      left = anchor.left + anchor.width / 2 - width / 2;
-      break;
-    case "left":
-      top = anchor.top + anchor.height / 2 - height / 2;
-      left = anchor.left - width - gap;
-      break;
-    case "right":
-      top = anchor.top + anchor.height / 2 - height / 2;
-      left = anchor.right + gap;
-      break;
-    default:
-      top = anchor.top - height - gap;
-      left = anchor.left + anchor.width / 2 - width / 2;
-  }
-  const margin = 8;
-  top = Math.max(margin, Math.min(top, window.innerHeight - height - margin));
-  left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
-  tip.style.top = `${top}px`;
-  tip.style.left = `${left}px`;
+  const room = {
+    top: anchor.top,
+    bottom: window.innerHeight - anchor.bottom,
+    left: anchor.left,
+    right: window.innerWidth - anchor.right,
+  };
+  const fits = (side: Placement) =>
+    room[side] >= (side === "top" || side === "bottom" ? height : width) + 2 * GAP;
+  const sides: Placement[] = [preferred, OPPOSITE[preferred], "bottom", "top", "right", "left"];
+  const side = sides.find(fits) ?? preferred;
+  const centerX = anchor.left + (anchor.width - width) / 2;
+  const centerY = anchor.top + (anchor.height - height) / 2;
+  const left =
+    side === "left" ? anchor.left - width - GAP : side === "right" ? anchor.right + GAP : centerX;
+  const top =
+    side === "top" ? anchor.top - height - GAP : side === "bottom" ? anchor.bottom + GAP : centerY;
+  tip.dataset.placement = side;
+  tip.style.left = `${Math.max(GAP, Math.min(left, window.innerWidth - width - GAP))}px`;
+  tip.style.top = `${Math.max(GAP, Math.min(top, window.innerHeight - height - GAP))}px`;
 }
 
-export function Tooltip(props: {
+type TriggerProps = {
+  "aria-describedby"?: string;
+  disabled?: boolean;
+  children?: ReactNode;
+  onClick?: MouseEventHandler<HTMLElement>;
+};
+
+type TooltipProps = {
   readonly content: string;
   readonly children: ReactNode;
   readonly placement?: Placement;
-}) {
+};
+
+function TooltipSurface({
+  children,
+  content,
+  placement = "top",
+  activatesOnClick = false,
+}: TooltipProps & { readonly activatesOnClick?: boolean }) {
   const [open, setOpen] = useState(false);
-  const anchorRef = useRef<HTMLSpanElement | null>(null);
-  const tipRef = useRef<HTMLDivElement | null>(null);
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const tipRef = useRef<HTMLSpanElement>(null);
   const timer = useRef<number | undefined>(undefined);
+  const hovered = useRef(false);
+  const focused = useRef(false);
+  const pinned = useRef(false);
   const tooltipId = useId();
 
-  const show = useCallback(() => {
+  const dismiss = useCallback(() => {
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setOpen(true), OPEN_DELAY_MS);
-  }, []);
-  const hide = useCallback(() => {
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
-  }, []);
-  const hideNow = useCallback(() => {
-    window.clearTimeout(timer.current);
+    pinned.current = false;
     setOpen(false);
   }, []);
 
-  useEffect(() => hideNow, [hideNow]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  useEffect(() => {
-    if (!open) return;
+  useLayoutEffect(() => {
     const anchor = anchorRef.current;
     const tip = tipRef.current;
-    if (anchor !== null && tip !== null) {
-      position(anchor.getBoundingClientRect(), tip, props.placement ?? "top");
-    }
+    if (!open || anchor === null || tip === null) return;
+    const update = () => position(anchor.getBoundingClientRect(), tip, placement);
+    update();
+    const visibility = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting === false) dismiss();
+    });
+    visibility.observe(anchor);
+    const size = new ResizeObserver(update);
+    size.observe(anchor);
+    size.observe(tip);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") hideNow();
+      if (event.key !== "Escape") return;
+      // Let Escape dismiss this surface before any enclosing Admin dialog.
+      event.stopPropagation();
+      dismiss();
     };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, [open, props.placement, hideNow]);
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        pinned.current &&
+        target instanceof Node &&
+        !anchor.contains(target) &&
+        !tip.contains(target)
+      ) {
+        dismiss();
+      }
+    };
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onPointer, true);
+    return () => {
+      visibility.disconnect();
+      size.disconnect();
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onPointer, true);
+    };
+  }, [open, placement, dismiss]);
+
+  const described = (trigger: React.ReactElement<TriggerProps>) =>
+    cloneElement(trigger, {
+      "aria-describedby": [trigger.props["aria-describedby"], tooltipId].filter(Boolean).join(" "),
+      onClick: (event: React.MouseEvent<HTMLElement>) => {
+        trigger.props.onClick?.(event);
+        if (!activatesOnClick || pinned.current) {
+          dismiss();
+        } else if (!event.defaultPrevented) {
+          pinned.current = true;
+          window.clearTimeout(timer.current);
+          setOpen(true);
+        }
+      },
+    });
+  let trigger = children;
+  let disabled = false;
+  if (isValidElement<TriggerProps>(children) && children.type !== Fragment) {
+    disabled = children.props.disabled === true;
+    if (children.type === "label") {
+      trigger = cloneElement(
+        children,
+        {},
+        Children.map(children.props.children, (child) => {
+          if (!isValidElement<TriggerProps>(child) || child.type !== "input") return child;
+          disabled ||= child.props.disabled === true;
+          return described(child);
+        }),
+      );
+    } else {
+      trigger = described(children);
+    }
+  }
+
+  const scheduleClose = () => {
+    window.clearTimeout(timer.current);
+    if (!hovered.current && !focused.current && !pinned.current) {
+      timer.current = window.setTimeout(dismiss, CLOSE_DELAY_MS);
+    }
+  };
 
   return (
-    /* biome-ignore lint/a11y/noStaticElementInteractions: anchor carries the tooltip hover/focus for the wrapped interactive control (APG tooltip) */
+    /* biome-ignore lint/a11y/noStaticElementInteractions: the wrapper tracks hover/focus across the trigger and portal */
     <span
       ref={anchorRef}
-      className="pcms-tooltip-anchor"
-      onMouseEnter={show}
-      onMouseLeave={hide}
-      onFocus={show}
-      onBlur={hide}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") hideNow();
+      className={`pcms-tooltip-anchor${disabled ? " pcms-tooltip-anchor--disabled" : ""}`}
+      tabIndex={disabled ? 0 : undefined}
+      aria-describedby={disabled ? tooltipId : undefined}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "touch") return;
+        hovered.current = true;
+        window.clearTimeout(timer.current);
+        if (!open) timer.current = window.setTimeout(() => setOpen(true), OPEN_DELAY_MS);
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "touch") return;
+        hovered.current = false;
+        scheduleClose();
+      }}
+      onFocus={() => {
+        focused.current = true;
+        window.clearTimeout(timer.current);
+        setOpen(true);
+      }}
+      onBlur={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        focused.current = false;
+        pinned.current = false;
+        scheduleClose();
       }}
     >
-      {props.children}
-      {open
-        ? createPortal(
-            <div ref={tipRef} id={tooltipId} role="tooltip" className="pcms-tooltip">
-              {props.content}
-            </div>,
-            document.body,
-          )
-        : null}
+      {trigger}
+      {open ? (
+        createPortal(
+          <span
+            ref={tipRef}
+            id={tooltipId}
+            role="tooltip"
+            className="pcms-tooltip pcms-tooltip--hoverable"
+          >
+            {content}
+          </span>,
+          document.body,
+        )
+      ) : (
+        <span id={tooltipId} role="tooltip" hidden>
+          {content}
+        </span>
+      )}
     </span>
+  );
+}
+
+export function Tooltip(props: TooltipProps) {
+  return <TooltipSurface {...props} />;
+}
+
+export function InlineHelp(props: { readonly label: string; readonly content: string }) {
+  return (
+    <TooltipSurface content={props.content} activatesOnClick>
+      <button type="button" className="pcms-iconbtn pcms-inline-help" aria-label={props.label}>
+        <Icon name="help" />
+      </button>
+    </TooltipSurface>
   );
 }

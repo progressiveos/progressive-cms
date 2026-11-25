@@ -63,6 +63,7 @@ export {
 export {
   createEmailConnectorRuntime,
   emailConnectorDefinition,
+  LEAD_EMAIL_ACTION,
   type MailTransport,
 } from "./email.js";
 export {
@@ -107,7 +108,7 @@ export {
   type QuizRunLifecyclePayload,
 } from "./interactions.js";
 export {
-  buildSmtpOptionsForWrite,
+  buildSmtpOptionsForProbe,
   loadActiveSmtpOptions,
   loadMailSettings,
   type MailSecretBox,

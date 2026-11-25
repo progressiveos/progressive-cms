@@ -4,6 +4,7 @@ import {
   createInteractionPrivacyService,
   type InteractionPrivacyService,
 } from "./interaction-privacy.js";
+import { publicEntryDateSql, utcDateTextSql } from "./public-entry-dates.js";
 import { mapEntryRichText, validateRichTextBlockPolicy } from "./richtext-documents.js";
 // Transport-independent application layer (PCMS-API-T001; API spec §2).
 //
@@ -1956,17 +1957,19 @@ export function createApplicationServices(input: ApplicationServicesInput): Appl
       )
         return null;
       const fields = (revision.payload as { fields?: Record<string, unknown> }).fields ?? {};
-      // Publication-contract times (§35/§55) for the article structured-data
-      // family: first publication and the contract modified_at (set only when
-      // the published payload changed) — never file mtimes. Dates describe
-      // the entry's live publication state, so the record is read for every
-      // facts context, including exact-revision inspection.
-      const publication = await publications.getPublication(
-        pool,
-        "entry",
-        entryId as never,
-        locale,
-      );
+      // The same public date projection as the collection feed applies to
+      // the revision under inspection. Audit timestamps stay in Publication.
+      const date = publicEntryDateSql("$3::text");
+      const publicationDates = (
+        await pool.query<{ published_at: string; modified_at: string | null }>(
+          `SELECT ${utcDateTextSql(date)} AS published_at,
+                ${utcDateTextSql(`CASE WHEN p.modified_at >= ${date} THEN p.modified_at END`)} AS modified_at
+         FROM publications p
+         WHERE p.entity_type = 'entry' AND p.entity_id = $1 AND p.context = $2
+           AND p.state = 'PUBLISHED'`,
+          [entryId, locale, typeof fields.published_at === "string" ? fields.published_at : null],
+        )
+      ).rows[0];
       return {
         page_title: typeof fields.title === "string" ? (fields.title as string) : null,
         intro: typeof fields.intro === "string" ? (fields.intro as string) : null,
@@ -1979,12 +1982,7 @@ export function createApplicationServices(input: ApplicationServicesInput): Appl
             ? null
             : await inheritedSectionImage(entryId, locale),
         content_type_key: entry.contentTypeId,
-        ...(publication?.state === "PUBLISHED"
-          ? {
-              published_at: publication.firstPublishedAt?.toISOString() ?? null,
-              modified_at: publication.modifiedAt?.toISOString() ?? null,
-            }
-          : {}),
+        ...publicationDates,
       };
     },
     // Social images resolve to the current-document media URL composed with
@@ -2134,14 +2132,14 @@ export function createApplicationServices(input: ApplicationServicesInput): Appl
         entry_id: string;
         path: string;
         route_locale: string;
-        published_at: Date | null;
+        modified_at: Date | null;
         seo_payload: unknown;
         markdown_revision_id: string | null;
         markdown_enabled: boolean | null;
         content_type_id: string;
         template_key: string | null;
       }>(
-        `SELECT r.target_id::text AS entry_id, r.path, r.locale AS route_locale, p.published_at, sd.payload AS seo_payload,
+        `SELECT r.target_id::text AS entry_id, r.path, r.locale AS route_locale, p.modified_at, sd.payload AS seo_payload,
                 rev.id::text AS markdown_revision_id, ms.enabled AS markdown_enabled,
                 ent.content_type_id, ent.template_key
          FROM routes r
@@ -2155,7 +2153,7 @@ export function createApplicationServices(input: ApplicationServicesInput): Appl
          WHERE r.site_id = $2 AND r.retired_at IS NULL AND r.is_canonical AND r.target_type = 'entry'
            AND (NOT $4::boolean OR r.domain_binding_id IS NULL)
          UNION ALL
-         SELECT he.id::text, '/', CASE WHEN he.locale IN ('default', 'x-default', $1) THEN 'x-default' ELSE he.locale END, hp.published_at, shd.payload,
+         SELECT he.id::text, '/', CASE WHEN he.locale IN ('default', 'x-default', $1) THEN 'x-default' ELSE he.locale END, hp.modified_at, shd.payload,
                 hrev.id::text, hms.enabled, he.content_type_id, he.template_key
          FROM sites s
          JOIN entries home ON home.id = s.home_entry_id
@@ -2323,7 +2321,7 @@ export function createApplicationServices(input: ApplicationServicesInput): Appl
                   },
                 }
               : {}),
-            lastmod: row.published_at == null ? null : new Date(row.published_at).toISOString(),
+            lastmod: row.modified_at == null ? null : new Date(row.modified_at).toISOString(),
             noindex: isNoindex(
               (row.seo_payload as { robots_policy?: never } | null)?.robots_policy ?? null,
             ),
@@ -2739,7 +2737,13 @@ export function createApplicationServices(input: ApplicationServicesInput): Appl
   const integrationsRuntimes = new ConnectorRuntimeRegistry();
   const guardedHttp = createGuardedHttp(input.integrationHttpPolicy ?? {});
   if (input.mailTransport !== undefined) {
-    integrationsRuntimes.register("email", createEmailConnectorRuntime(input.mailTransport));
+    integrationsRuntimes.register(
+      "email",
+      createEmailConnectorRuntime(input.mailTransport, {
+        primaryOrigin,
+        ...(input.mailVerify === undefined ? {} : { verify: input.mailVerify }),
+      }),
+    );
   }
   integrationsRuntimes.register("telegram", createTelegramConnectorRuntime(guardedHttp));
   integrationsRuntimes.register("nextcloud-talk", createTalkConnectorRuntime(guardedHttp));

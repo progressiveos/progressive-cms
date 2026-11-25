@@ -30,7 +30,7 @@ import {
 } from "../../design/ui.js";
 import { useDebouncedReload } from "../../design/use-debounced-reload.js";
 import { errorText, formatDateTime, t } from "../../i18n/index.js";
-import { navigate } from "../../layout/router.js";
+import { navigate, useRoute } from "../../layout/router.js";
 import { deliveryStatusLabel, humanEvent } from "../../screens/integrations/IntegrationsScreen.js";
 
 type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
@@ -1950,7 +1950,9 @@ export function AdminSubmissionsScreen() {
           >
             <td>{row.definition_title ?? t("interactions.unknown_definition")}</td>
             <td>{contactSummary(row.payload) === "" ? "—" : contactSummary(row.payload)}</td>
-            <td>{formatDateTime(row.submitted_at)}</td>
+            <td>
+              <RecordDateButton date={row.submitted_at} onOpen={() => setDetailId(row.id)} />
+            </td>
             <td>{row.source_url_snapshot === null ? "—" : row.source_url_snapshot.slice(0, 40)}</td>
             <td>
               <Badge tone={STATUS_TONES[row.status] ?? "neutral"}>{statusLabel(row.status)}</Badge>
@@ -2044,13 +2046,7 @@ function SubmissionDrawer(props: {
         </p>
       ) : null}
       <DeliveryProjectionList deliveries={detail.deliveries} />
-      {auth.can("privacy.manage") ? (
-        <p>
-          <a href={`#/interactions/privacy?entity=submission&id=${encodeURIComponent(props.id)}`}>
-            {t("privacy.title")}
-          </a>
-        </p>
-      ) : null}
+      <PrivacyToolsLink entity="submission" id={props.id} />
       {auth.can("interactions.manage") ? (
         <div className="pcms-actions-row">
           {detail.status !== "ACCEPTED" ? (
@@ -2143,7 +2139,9 @@ export function AdminQuizRunsScreen() {
         {rows?.map((row) => (
           <tr key={row.id} onClick={() => setDetailId(row.id)} style={{ cursor: "pointer" }}>
             <td>{row.quiz_title ?? t("interactions.unknown_definition")}</td>
-            <td>{formatDateTime(row.started_at)}</td>
+            <td>
+              <RecordDateButton date={row.started_at} onOpen={() => setDetailId(row.id)} />
+            </td>
             <td>{row.completed_at === null ? "—" : formatDateTime(row.completed_at)}</td>
             <td>
               <Badge tone={STATUS_TONES[row.state] ?? "neutral"}>{statusLabel(row.state)}</Badge>
@@ -2240,10 +2238,12 @@ interface LeadRow {
 }
 
 export function AdminLeadsScreen() {
+  const linkedLead = useRoute().query.get("lead");
   const [rows, setRows] = useState<readonly LeadRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [selectedLead, setDetailId] = useState<string | null>(null);
+  const detailId = selectedLead ?? linkedLead;
   const toast = useToast();
 
   const reload = useCallback(() => {
@@ -2326,7 +2326,9 @@ export function AdminLeadsScreen() {
                 ? t("interactions.source_form")
                 : t("interactions.source_quiz")}
             </td>
-            <td>{formatDateTime(row.created_at)}</td>
+            <td>
+              <RecordDateButton date={row.created_at} onOpen={() => setDetailId(row.id)} />
+            </td>
             <td>
               <Badge tone={STATUS_TONES[row.status] ?? "neutral"}>{statusLabel(row.status)}</Badge>
             </td>
@@ -2385,7 +2387,15 @@ export function AdminLeadsScreen() {
         ))}
       </TableWrap>
       {detailId !== null ? (
-        <LeadDrawer id={detailId} onClose={() => setDetailId(null)} onChanged={reload} />
+        <LeadDrawer
+          key={detailId}
+          id={detailId}
+          onClose={() => {
+            setDetailId(null);
+            if (linkedLead !== null) navigate("/interactions/leads", { replace: true });
+          }}
+          onChanged={reload}
+        />
       ) : null}
     </div>
   );
@@ -2405,7 +2415,7 @@ function LeadDrawer(props: {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: fetch once per lead id
   useEffect(() => {
-    apiGet<typeof lead>(`/interactions/leads/${props.id}`)
+    apiGet<typeof lead>(`/interactions/leads/${encodeURIComponent(props.id)}`)
       .then(setLead)
       .catch(() => {
         toast(t("interactions.leads_load_failed"), "error");
@@ -2533,12 +2543,29 @@ export function AdminInteractionsHome() {
   );
 }
 
-function PrivacyToolsLink(props: { entity: "quiz_run" | "lead"; id: string }) {
+function RecordDateButton(props: { readonly date: string; readonly onOpen: () => void }) {
+  const date = formatDateTime(props.date);
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      aria-label={t("privacy.open_record", { date })}
+      onClick={(event) => {
+        event.stopPropagation();
+        props.onOpen();
+      }}
+    >
+      {date}
+    </Button>
+  );
+}
+
+function PrivacyToolsLink(props: { entity: "submission" | "quiz_run" | "lead"; id: string }) {
   const auth = useAuth();
   return auth.can("privacy.manage") ? (
     <p>
       <a href={`#/interactions/privacy?entity=${props.entity}&id=${encodeURIComponent(props.id)}`}>
-        {t("privacy.title")}
+        {t("privacy.record_tools")}
       </a>
     </p>
   ) : null;

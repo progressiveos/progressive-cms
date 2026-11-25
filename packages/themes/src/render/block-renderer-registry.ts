@@ -17,7 +17,11 @@ import { ThemeError } from "../errors.js";
 import type { ThemeManifest, ThemeManifestBlockRenderer } from "../manifest/schema.js";
 import type { BlockNodeViewModel } from "../view-models.js";
 import type { RenderContext, RenderService } from "./render-service.js";
-import { renderRichTextInProps } from "./richtext-renderer.js";
+import {
+  renderRichTextInProps,
+  type RichTextRenderOptions,
+  type RichTextResolvedImage,
+} from "./richtext-renderer.js";
 
 /** Structural mirror of Blocks `MAX_BLOCKS_PER_DOCUMENT` (defense in depth). */
 const MAX_RENDERED_BLOCKS = 500;
@@ -208,8 +212,11 @@ export function createBlockRendererRegistry(
           variant: block.variant,
           props: await withResolvedActions(
             renderRichTextInProps(block.props, {
+              imageSizes: scope.richtext_image_sizes as RichTextRenderOptions["imageSizes"],
               imageSource: (id) => {
-                const sources = scope.richtext_image_sources as Record<string, string> | undefined;
+                const sources = scope.richtext_image_sources as
+                  | Record<string, string | RichTextResolvedImage>
+                  | undefined;
                 return sources?.[id] ?? null;
               },
             }),

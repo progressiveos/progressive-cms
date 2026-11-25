@@ -5,6 +5,7 @@
 export const adminIcons = {
   // Domains
   overview: "table-cells-large",
+  home: "house",
   content: "file-lines",
   media: "images",
   navigation: "diagram-project",

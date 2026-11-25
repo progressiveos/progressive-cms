@@ -217,6 +217,12 @@ const TITLE_BOUND = 1000;
 const DESCRIPTION_BOUND = 5000;
 const URL_BOUND = 2048;
 
+export interface SeoAuthor {
+  readonly type: "Person" | "Organization";
+  readonly name: string;
+  readonly url?: string | null;
+}
+
 /** One explicit per-entry SEO payload (SEO spec §3). Field names are normative. */
 export interface SeoDocument {
   readonly seo_title: string | null;
@@ -227,6 +233,7 @@ export interface SeoDocument {
   readonly social_description: string | null;
   readonly social_image: SeoMediaRef | null;
   readonly structured_data_type_hint: StructuredDataTypeHint | null;
+  readonly author?: SeoAuthor | null;
 }
 
 function cleanOrNull(
@@ -251,6 +258,46 @@ function cleanOrNull(
     return null;
   }
   return text;
+}
+
+function parseAuthor(raw: unknown, issues: RawIssue[]): SeoAuthor | null {
+  if (raw == null) return null;
+  const invalid = (path: string, message: string) => {
+    issues.push({ code: "SEO_DOCUMENT_INVALID", path, message });
+    return null;
+  };
+  if (!isPlainObject(raw)) return invalid("/author", "must be an object");
+  for (const key of Object.keys(raw)) {
+    if (key !== "type" && key !== "name" && key !== "url") {
+      invalid(`/author/${key}`, "unknown author field");
+    }
+  }
+  const { type, url } = raw;
+  if (type !== "Person" && type !== "Organization") {
+    return invalid("/author/type", "must be Person or Organization");
+  }
+  const before = issues.length;
+  const name = cleanOrNull(raw.name, TITLE_BOUND, "/author/name", issues);
+  if (name === null) {
+    if (issues.length === before) invalid("/author/name", "author name is required");
+    return null;
+  }
+  if (url == null) return { type, name };
+  const invalidUrl = () =>
+    invalid("/author/url", "must be an absolute HTTP(S) URL without credentials");
+  if (
+    !isCleanText(url) ||
+    url.length > URL_BOUND ||
+    !/^https?:\/\/[^/\\]/i.test(url) ||
+    /[\s\\]/.test(url)
+  ) {
+    return invalidUrl();
+  }
+  const parsed = URL.parse(url);
+  if (parsed === null || parsed.username !== "" || parsed.password !== "") {
+    return invalidUrl();
+  }
+  return { type, name, url };
 }
 
 export function parseSeoDocument(raw: unknown): SeoDocument {
@@ -300,6 +347,7 @@ export function parseSeoDocument(raw: unknown): SeoDocument {
     issues,
   );
   const image = parseSeoMediaRef(social_image, "/social_image", issues);
+  const author = parseAuthor(raw.author, issues);
   let hint: StructuredDataTypeHint | null = null;
   if (structured_data_type_hint !== null && structured_data_type_hint !== undefined) {
     if (
@@ -330,6 +378,7 @@ export function parseSeoDocument(raw: unknown): SeoDocument {
     social_description: socialDescription,
     social_image: image,
     structured_data_type_hint: hint,
+    ...(author === null ? {} : { author }),
   };
 }
 
@@ -342,6 +391,7 @@ export const SEO_DOCUMENT_KEYS = new Set([
   "social_description",
   "social_image",
   "structured_data_type_hint",
+  "author",
 ]);
 
 /** The empty document: every explicit field absent (all fallbacks apply). */

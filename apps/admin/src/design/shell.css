@@ -264,6 +264,16 @@
   color: var(--pcms-admin-text-primary);
 }
 
+.pcms-topbar__help {
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .pcms-topbar__help > span {
+    display: none;
+  }
+}
+
 .pcms-maintenance__status {
   display: inline-flex;
   align-items: center;

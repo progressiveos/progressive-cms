@@ -3,7 +3,7 @@
 // with full attempt history, failures/dead-letter and inbound events —
 // nothing is hidden in logs. The SPA is a thin client of /api/v1; the
 // server remains the authorization authority (Admin spec §56).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "../../api/client.js";
 import { useAuth } from "../../auth/AuthContext.js";
 import { Dialog } from "../../design/dialog.js";
@@ -48,16 +48,35 @@ interface BindingWire {
   readonly id: string;
   readonly event_type: string;
   readonly enabled: boolean;
-  readonly actions: readonly unknown[];
+  readonly actions: readonly BindingActionWire[];
+  readonly conditions: readonly BindingConditionWire[];
+}
+interface BindingActionWire {
+  readonly instance_id: string;
+  readonly action_type: string;
+  readonly payload_mapping: Record<string, unknown>;
+}
+interface BindingConditionWire {
+  readonly field: string;
+  readonly op: string;
+  readonly value?: unknown;
+}
+interface DeliveryCheck {
+  readonly instanceId?: string;
+  readonly bindingId?: string;
+  readonly since: number;
 }
 interface DeliveryWire {
   readonly id: string;
+  readonly outbox_event_id: string;
+  readonly binding_id: string;
   readonly event_type: string;
   readonly action_type: string;
   readonly instance_id: string;
   readonly status: string;
   readonly attempt_count: number;
   readonly max_attempts: number;
+  readonly created_at: string;
   readonly external_id?: string | null;
   readonly last_error_code?: string | null;
 }
@@ -65,8 +84,8 @@ interface AttemptWire {
   readonly attempt_no: number;
   readonly result: string;
   readonly started_at: string;
-  readonly provider_error_code: string | null;
-  readonly error_summary: string | null;
+  readonly provider_error_code?: string;
+  readonly error_summary?: string;
 }
 interface InboundWire {
   readonly id: string;
@@ -101,6 +120,28 @@ const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "neutral"> 
   PROCESSED: "success",
   FAILED: "danger",
 };
+
+const HQ_REJECTED_FIELDS = new Set([
+  "schema_version",
+  "event_type",
+  "occurred_at",
+  "data",
+  "data.organization_name",
+  "data.person_name",
+  "data.email",
+  "data.phone",
+  "data.initial_message",
+  "data.detected_need",
+  "data.acquisition_source",
+  "data.source_reference",
+  "data.attribution",
+]);
+
+function hqRejectedField(attempt: AttemptWire): string | null {
+  if (attempt.provider_error_code !== "HQ_HTTP_422") return null;
+  const field = /^HQ rejected field (\S+)$/u.exec(attempt.error_summary ?? "")?.[1];
+  return field !== undefined && HQ_REJECTED_FIELDS.has(field) ? field : null;
+}
 
 function StatusBadge(props: { readonly status: string }) {
   const key = STATUS_LABEL_KEYS[props.status];
@@ -159,6 +200,7 @@ function MailSettingsCard() {
   const [mode, setMode] = useState<"smtps" | "starttls" | "plain">("starttls");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [clearPassword, setClearPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [testOk, setTestOk] = useState<boolean | null>(null);
@@ -200,9 +242,9 @@ function MailSettingsCard() {
     setAutoPort(false);
   };
 
-  const validate = (): readonly string[] => {
+  const validate = (saving = true): readonly string[] => {
     const problems: string[] = [];
-    if (from.trim() === "" || !from.includes("@")) problems.push(t("mail_settings_err_from"));
+    if (saving && !from.includes("@")) problems.push(t("mail_settings_err_from"));
     if (host.trim() === "") problems.push(t("mail_settings_err_host"));
     if (port !== "" && (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535)) {
       problems.push(t("mail_settings_err_port"));
@@ -215,11 +257,15 @@ function MailSettingsCard() {
       return t("integrations.secret_store_missing");
     }
     if (cause.code === "API_REQUEST_INVALID") return t("mail_settings_err_fields");
+    if (cause.code === "MAIL_PASSWORD_REQUIRED") return t("mail_settings_password_required");
+    if (cause.code === "MAIL_AUTH_REJECTED") return t("mail_settings_auth_rejected");
     if (cause.code === "MAIL_VERIFY_FAILED") {
       return `${t("mail_settings_err_verify")}: ${cause.message}`;
     }
     return errorText(cause.code) ?? cause.message;
   };
+
+  const passwordInput = clearPassword ? { password: null } : password === "" ? {} : { password };
 
   const save = () => {
     const problems = validate();
@@ -236,11 +282,12 @@ function MailSettingsCard() {
       ...(port === "" ? {} : { port: Number(port) }),
       mode,
       ...(username === "" ? {} : { username }),
-      ...(password === "" ? {} : { password }),
+      ...passwordInput,
     })
       .then((wire) => {
         setState(wire);
         setPassword("");
+        setClearPassword(false);
         setBusy(false);
         toast(t("mail_settings_saved"), wire.enabled ? "success" : "info");
       })
@@ -253,16 +300,19 @@ function MailSettingsCard() {
   const runTest = () => {
     setTestOk(null);
     setTestAuth(null);
+    const problems = validate(false);
+    if (problems.length > 0) {
+      setError(problems.join(" "));
+      return;
+    }
     setError(null);
-    // Probe the values currently typed in the form (owner rule): the stored
-    // password fills in server-side when none is typed, and nothing is
-    // persisted by a probe.
+    setBusy(true);
     void apiPost<MailTestWire>("/mail/test", {
-      ...(host.trim() === "" ? {} : { host: host.trim() }),
+      host: host.trim(),
       ...(port === "" ? {} : { port: Number(port) }),
       mode,
-      ...(username === "" ? {} : { username }),
-      ...(password === "" ? {} : { password }),
+      username,
+      ...passwordInput,
     })
       .then((result) => {
         setTestOk(true);
@@ -270,12 +320,9 @@ function MailSettingsCard() {
       })
       .catch((cause: unknown) => {
         setTestOk(false);
-        setError(
-          cause instanceof ApiError
-            ? `${t("mail_settings_err_verify")}: ${cause.message}`
-            : (cause as Error).message,
-        );
-      });
+        setError(cause instanceof ApiError ? humanSaveError(cause) : (cause as Error).message);
+      })
+      .finally(() => setBusy(false));
   };
 
   if (loadError !== null) return <ErrorPanel message={loadError} />;
@@ -290,7 +337,12 @@ function MailSettingsCard() {
         </p>
       ) : null}
       <div className="pcms-form-grid pcms-form-grid--single">
-        <Switch checked={enabled} onChange={setEnabled} label={t("mail_settings_enabled")} />
+        <Switch
+          checked={enabled}
+          onChange={setEnabled}
+          label={t("mail_settings_enabled")}
+          disabled={!canEdit}
+        />
         <Field label={t("mail_settings_from")} required>
           <Input
             value={from}
@@ -360,11 +412,21 @@ function MailSettingsCard() {
               maxLength={1024}
               autoComplete="new-password"
               placeholder={state.password_set ? "••••••••" : ""}
-              disabled={!canEdit || !state.encryption_ready}
+              disabled={!canEdit || !state.encryption_ready || clearPassword}
               onChange={(event) => setPassword(event.target.value)}
             />
           </Field>
         </div>
+        {canEdit && state.password_set ? (
+          <Switch
+            checked={clearPassword}
+            onChange={(checked) => {
+              setClearPassword(checked);
+              if (checked) setPassword("");
+            }}
+            label={t("mail_settings_clear_password")}
+          />
+        ) : null}
       </div>
       <div className="pcms-actions-row">
         {canEdit ? (
@@ -378,7 +440,7 @@ function MailSettingsCard() {
           </Button>
         ) : null}
         {testOk !== null ? (
-          <Badge tone={testOk ? "success" : "danger"}>
+          <Badge tone={testOk ? (testAuth === false ? "warning" : "success") : "danger"}>
             {testOk
               ? testAuth === false
                 ? t("mail_settings_test_no_auth")
@@ -649,8 +711,9 @@ function fieldLabelKey(connectorType: string, field: string): string | null {
 function CreateConnectionDialog(props: {
   readonly connectors: readonly ConnectorSummary[];
   readonly onClose: () => void;
-  readonly onCreated: () => void;
+  readonly onCreated: (instance: InstanceWire, test: ConnectionTest | null) => void;
 }) {
+  const auth = useAuth();
   const toast = useToast();
   const [connectorType, setConnectorType] = useState(props.connectors[0]?.connector_type ?? "");
   const [name, setName] = useState("");
@@ -658,7 +721,6 @@ function CreateConnectionDialog(props: {
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [testOutcome, setTestOutcome] = useState<string | null>(null);
 
   const connector = props.connectors.find((item) => item.connector_type === connectorType);
   const schema = (connector?.config_schema ?? {}) as Record<string, unknown>;
@@ -689,7 +751,6 @@ function CreateConnectionDialog(props: {
     try {
       setBusy(true);
       setError(null);
-      setTestOutcome(null);
       void (async () => {
         const created = await apiPost<InstanceWire>("/integrations/instances", {
           connector_type: connector.connector_type,
@@ -704,18 +765,12 @@ function CreateConnectionDialog(props: {
             value,
           });
         }
-        let outcome = t("integrations.connection_created");
-        if (connector.testable) {
-          const test = await apiPost<{ ok: boolean; message?: string; code?: string }>(
-            `/integrations/instances/${created.id}/test`,
-          );
-          outcome = test.ok
-            ? t("integrations.connection_test_ok")
-            : `${t("integrations.connection_test_failed")}: ${test.message ?? test.code ?? ""}`;
-        }
-        setTestOutcome(outcome);
+        const test =
+          connector.testable && auth.can("integrations.test")
+            ? await testConnection(created.id)
+            : null;
         toast(t("integrations.connection_created"), "success");
-        props.onCreated();
+        props.onCreated(created, test);
         props.onClose();
       })().catch((cause: unknown) => {
         setBusy(false);
@@ -814,7 +869,6 @@ function CreateConnectionDialog(props: {
           {error}
         </div>
       ) : null}
-      {testOutcome !== null ? <p className="pcms-field__hint">{testOutcome}</p> : null}
       <div className="pcms-actions-row">
         <Button onClick={props.onClose}>{t("cancel")}</Button>
         <Button
@@ -822,37 +876,79 @@ function CreateConnectionDialog(props: {
           disabled={busy || connector === undefined || name.trim() === ""}
           onClick={submit}
         >
-          {busy ? t("saving") : t("integrations.connection_save_test")}
+          {busy
+            ? t("saving")
+            : t(
+                connector?.testable && auth.can("integrations.test")
+                  ? "integrations.connection_save_test"
+                  : "save",
+              )}
         </Button>
       </div>
     </Dialog>
   );
 }
 
-function ConnectionsTab() {
+interface ConnectionTest {
+  readonly ok: boolean;
+  readonly message: string;
+}
+
+async function testConnection(id: string): Promise<ConnectionTest> {
+  const failure = t("integrations.connection_test_failed");
+  try {
+    const outcome = await apiPost<{ ok: boolean; message?: string; code?: string }>(
+      `/integrations/instances/${id}/test`,
+    );
+    return {
+      ok: outcome.ok,
+      message: outcome.ok
+        ? t("integrations.connection_test_ok")
+        : [failure, outcome.message ?? outcome.code].filter(Boolean).join(" — "),
+    };
+  } catch (cause) {
+    return { ok: false, message: `${failure} — ${(cause as Error).message}` };
+  }
+}
+
+function ConnectionsTab(props: { readonly onManage: (instanceId: string) => void }) {
   const auth = useAuth();
   const [instances, setInstances] = useState<InstanceWire[] | null>(null);
   const [connectors, setConnectors] = useState<ConnectorSummary[] | null>(null);
+  const [bindings, setBindings] = useState<BindingWire[] | null>(null);
   const [editInstance, setEditInstance] = useState<InstanceWire | null>(null);
+  const [proposal, setProposal] = useState<InstanceWire | null>(null);
+  const [setupInstance, setSetupInstance] = useState<InstanceWire | null>(null);
+  const [check, setCheck] = useState<DeliveryCheck | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [testResult, setTestResult] = useState<{ id: string; ok: boolean; message: string } | null>(
-    null,
-  );
+  const [tests, setTests] = useState<Record<string, ConnectionTest>>({});
+  const [testing, setTesting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
     void Promise.all([
       apiGet<{ items: InstanceWire[] }>("/integrations/instances"),
       apiGet<{ items: ConnectorSummary[] }>("/integrations/connectors"),
+      apiGet<{ items: BindingWire[] }>("/integrations/bindings"),
     ])
-      .then(([instancesPage, connectorsPage]) => {
+      .then(([instancesPage, connectorsPage, bindingsPage]) => {
         setInstances(instancesPage.items);
         setConnectors(connectorsPage.items);
+        setBindings(bindingsPage.items);
       })
       .catch((cause: Error) => setError(cause.message));
   }, []);
   useEffect(load, [load]);
   if (error !== null) return <ErrorPanel message={error} />;
-  if (instances === null || connectors === null) return <Spinner />;
+  if (instances === null || connectors === null || bindings === null) return <Spinner />;
+  const canProposeFor = (instance: InstanceWire) =>
+    !bindings.some((binding) =>
+      binding.actions.some((action) => action.instance_id === instance.id),
+    ) &&
+    availableActions(
+      connectors.find((item) => item.connector_type === instance.connector_type),
+      "LeadCreated",
+      auth.can("leads.read"),
+    ).length > 0;
   return (
     <div className="pcms-stack">
       {auth.can("integrations.configure") && connectors.length > 0 ? (
@@ -867,92 +963,159 @@ function ConnectionsTab() {
           >
             <Icon name="plus" /> {t("integrations.connect_button")}
           </Button>
+          {setupInstance !== null && canProposeFor(setupInstance) ? (
+            <div className="pcms-row">
+              <span role="status">
+                {t("integrations.delivery_next_step", { connection: setupInstance.name })}
+              </span>
+              <Button onClick={() => setProposal(setupInstance)}>
+                {t("integrations.configure_delivery")}
+              </Button>
+            </div>
+          ) : null}
         </Card>
       ) : null}
       {createOpen ? (
         <CreateConnectionDialog
           connectors={connectors}
           onClose={() => setCreateOpen(false)}
-          onCreated={load}
+          onCreated={(created, result) => {
+            if (result !== null) setTests((current) => ({ ...current, [created.id]: result }));
+            setSetupInstance(created);
+            load();
+          }}
         />
       ) : null}
       {editInstance !== null ? (
         <EditConnectionDialog
           instance={editInstance}
           onClose={() => setEditInstance(null)}
+          onSaved={() => {
+            setTests(({ [editInstance.id]: _previous, ...current }) => current);
+            load();
+          }}
+        />
+      ) : null}
+      {proposal !== null ? (
+        <BindingDialog
+          instances={[proposal]}
+          connectors={connectors}
+          proposal
+          onClose={() => setProposal(null)}
           onSaved={load}
         />
       ) : null}
+      {check !== null ? <DeliveryCheckDialog check={check} onClose={() => setCheck(null)} /> : null}
       {instances.length === 0 ? (
         <EmptyState
           title={t("integrations.instances_empty_title")}
           hint={t("integrations.instances_empty_hint")}
         />
       ) : (
-        instances.map((instance) => (
-          <Card key={instance.id} title={instance.name}>
-            <div className="pcms-row" data-testid={`connection-${instance.name}`}>
-              <Badge tone={instance.enabled ? "success" : "neutral"}>
-                {instance.enabled
-                  ? t("integrations.state_enabled")
-                  : t("integrations.state_disabled")}
-              </Badge>
-              <span>
-                {connectorTitle(connectors, instance.connector_type)}
-                <span className="pcms-picker-row__meta"> · {instance.connector_type}</span>
-              </span>
-              {Object.keys(instance.secret_refs).length > 0 ? (
+        instances.map((instance) => {
+          const connector = connectors.find(
+            (item) => item.connector_type === instance.connector_type,
+          );
+          const rules = bindings.filter((binding) =>
+            binding.actions.some((action) => action.instance_id === instance.id),
+          );
+          const activeRules = rules.filter((binding) => binding.enabled);
+          const canCheck = activeRules.some((binding) => binding.event_type === "LeadCreated");
+          const canPropose = canProposeFor(instance);
+          const testResult = tests[instance.id];
+          return (
+            <Card key={instance.id} title={instance.name}>
+              <div className="pcms-row" data-testid={`connection-${instance.name}`}>
+                <Badge tone={instance.enabled ? "success" : "neutral"}>
+                  {instance.enabled
+                    ? t("integrations.state_enabled")
+                    : t("integrations.state_disabled")}
+                </Badge>
                 <span>
-                  {t("integrations.secret_refs")} {Object.keys(instance.secret_refs).join(", ")}{" "}
-                  {t("integrations.secret_refs_note")}
+                  {connectorTitle(connectors, instance.connector_type)}
+                  <span className="pcms-picker-row__meta"> · {instance.connector_type}</span>
                 </span>
-              ) : (
-                <span>{t("integrations.no_secrets")}</span>
-              )}
-              {auth.can("integrations.configure") && (
-                <Tooltip content={t("integrations.edit_connection_hint")}>
-                  <Button onClick={() => setEditInstance(instance)}>
-                    <Icon name="edit" /> {t("integrations.edit_connection")}
+                {Object.keys(instance.secret_refs).length > 0 ? (
+                  <span>
+                    {t("integrations.secret_refs")} {Object.keys(instance.secret_refs).join(", ")}{" "}
+                    {t("integrations.secret_refs_note")}
+                  </span>
+                ) : (
+                  <span>{t("integrations.no_secrets")}</span>
+                )}
+                {auth.can("integrations.configure") && (
+                  <Tooltip content={t("integrations.edit_connection_hint")}>
+                    <Button onClick={() => setEditInstance(instance)}>
+                      <Icon name="edit" /> {t("integrations.edit_connection")}
+                    </Button>
+                  </Tooltip>
+                )}
+                {auth.can("integrations.test") && connector?.testable === true && (
+                  <Button
+                    disabled={testing !== null}
+                    onClick={() => {
+                      setTesting(instance.id);
+                      void testConnection(instance.id)
+                        .then((outcome) =>
+                          setTests((current) => ({ ...current, [instance.id]: outcome })),
+                        )
+                        .finally(() => setTesting(null));
+                    }}
+                  >
+                    {t("integrations.test_connection")}
                   </Button>
-                </Tooltip>
-              )}
-              {auth.can("integrations.test") && (
-                <Button
-                  onClick={() => {
-                    void apiPost<{ ok: boolean; message?: string; code?: string }>(
-                      `/integrations/instances/${instance.id}/test`,
-                    )
-                      .then((outcome) =>
-                        setTestResult({
-                          id: instance.id,
-                          ok: outcome.ok,
-                          message: outcome.ok
-                            ? t("integrations.connection_test_ok")
-                            : (outcome.message ?? outcome.code ?? t("integrations.error_fallback")),
-                        }),
-                      )
-                      .catch((cause: Error) => setError(cause.message));
-                  }}
-                >
-                  {t("integrations.test")}
-                </Button>
-              )}
-              {testResult?.id === instance.id && (
-                <Badge tone={testResult.ok ? "success" : "danger"}>{testResult.message}</Badge>
-              )}
-            </div>
-            <InstanceSecretsRow
-              instance={instance}
-              requirements={
-                connectors?.find(
-                  (connector) => connector.connector_type === instance.connector_type,
-                )?.secrets ?? []
-              }
-              canManage={auth.can("integrations.secrets.manage")}
-              onChanged={load}
-            />
-          </Card>
-        ))
+                )}
+                {testResult !== undefined && (
+                  <span role="status">
+                    <Badge tone={testResult.ok ? "success" : "danger"}>{testResult.message}</Badge>
+                  </span>
+                )}
+              </div>
+              <div className="pcms-row">
+                <Badge tone={instance.enabled && activeRules.length > 0 ? "success" : "neutral"}>
+                  {t(
+                    instance.enabled && activeRules.length > 0
+                      ? "integrations.delivery_configured"
+                      : "integrations.delivery_not_configured",
+                  )}
+                </Badge>
+                <span>
+                  {t("integrations.delivery_rule_count", {
+                    active: instance.enabled ? activeRules.length : 0,
+                    total: rules.length,
+                  })}
+                </span>
+                {auth.can("integrations.configure") && (canPropose || rules.length > 0) ? (
+                  <Button
+                    onClick={() =>
+                      canPropose ? setProposal(instance) : props.onManage(instance.id)
+                    }
+                  >
+                    {t("integrations.configure_delivery")}
+                  </Button>
+                ) : null}
+                {instance.enabled && canCheck && auth.can("integrations.deliveries.read") ? (
+                  <Button onClick={() => setCheck({ instanceId: instance.id, since: Date.now() })}>
+                    {t("integrations.check_delivery")}
+                  </Button>
+                ) : null}
+              </div>
+              {canPropose && auth.can("integrations.configure") ? (
+                <p className="pcms-field__hint">{t("integrations.delivery_proposal")}</p>
+              ) : null}
+              <InstanceSecretsRow
+                instance={instance}
+                requirements={
+                  connectors?.find(
+                    (connector) => connector.connector_type === instance.connector_type,
+                  )?.secrets ?? []
+                }
+                canManage={auth.can("integrations.secrets.manage")}
+                onChanged={load}
+              />
+            </Card>
+          );
+        })
       )}
     </div>
   );
@@ -1142,49 +1305,94 @@ const NOTIFY_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   QuizCompleted: "integrations.notify_quiz_completed",
 };
 
-/** Default action per (connector, event) — the one sensible thing a binding
- * between them can do. Null = no automatic action; exotic mappings stay on
- * the API/MCP surface. */
-function defaultActionFor(
-  connectorType: string,
+const ACTION_LABEL_KEYS: Readonly<Record<string, string>> = {
+  intake_lead: "integrations.action_intake_lead",
+  send_lead_notification: "integrations.action_send_lead_notification",
+  notify: "integrations.action_notify",
+  post_message: "integrations.action_chat_message",
+};
+
+function actionLabel(actionType: string, connectorType: string): string {
+  const key =
+    actionType === "send_message"
+      ? connectorType === "email"
+        ? "integrations.action_basic_email"
+        : "integrations.action_chat_message"
+      : ACTION_LABEL_KEYS[actionType];
+  return key === undefined ? actionType : t(key);
+}
+
+function availableActions(
+  connector: ConnectorSummary | undefined,
   eventType: string,
-  emailDestination: string,
-): { readonly actionType: string; readonly payloadMapping: Record<string, unknown> } | null {
+  canReadLeads: boolean,
+): string[] {
+  if (connector === undefined) return [];
+  const simple = connector.actions
+    .map((action) => action.actionType)
+    .filter((actionType) => {
+      switch (actionType) {
+        case "send_lead_notification":
+          return eventType === "LeadCreated" && canReadLeads;
+        case "intake_lead":
+          return eventType === "LeadCreated";
+        case "send_message":
+        case "post_message":
+        case "notify":
+          return true;
+        default:
+          return false;
+      }
+    });
+  // A full lead notification is the suggested email template.
+  return simple.includes("send_lead_notification")
+    ? [
+        "send_lead_notification",
+        ...simple.filter((actionType) => actionType !== "send_lead_notification"),
+      ]
+    : simple;
+}
+
+function makeAction(
+  actionType: string,
+  eventType: string,
+  instanceId: string,
+  destination: string,
+  email: boolean,
+): BindingActionWire {
   const message = t(NOTIFY_MESSAGE_KEYS[eventType] ?? "integrations.notify_generic", {
     event: humanEvent(eventType),
   });
-  switch (connectorType) {
-    case "progressive-hq":
-      if (eventType !== "LeadCreated") return null;
-      return {
-        actionType: "intake_lead",
-        payloadMapping: {
-          lead_id: { $event: "lead_id" },
-          source_type: { $event: "source_type" },
-          source_id: { $event: "source_id" },
-          classification: { $event: "classification" },
-        },
+  let payload: Record<string, unknown>;
+  switch (actionType) {
+    case "intake_lead":
+      payload = {
+        lead_id: { $event: "lead_id" },
+        source_type: { $event: "source_type" },
+        source_id: { $event: "source_id" },
+        classification: { $event: "classification" },
       };
-    case "telegram":
-      return { actionType: "send_message", payloadMapping: { text: { $literal: message } } };
-    case "nextcloud-talk":
-      return { actionType: "post_message", payloadMapping: { message: { $literal: message } } };
-    case "webhook-http":
-      return { actionType: "notify", payloadMapping: { text: { $literal: message } } };
-    case "email":
-      return emailDestination.trim() === ""
-        ? null
-        : {
-            actionType: "send_message",
-            payloadMapping: {
-              to: { $literal: emailDestination.trim() },
-              subject: { $literal: message },
-              text: { $literal: message },
-            },
-          };
+      break;
+    case "send_lead_notification":
+      payload = {
+        lead_id: { $event: "lead_id" },
+        to: { $literal: destination },
+      };
+      break;
+    case "post_message":
+      payload = { message: { $literal: message } };
+      break;
     default:
-      return null;
+      payload = email
+        ? {
+            to: { $literal: destination },
+            subject: { $literal: message },
+            text: { $literal: message },
+          }
+        : { text: { $literal: message } };
+      break;
   }
+  return { instance_id: instanceId, action_type: actionType, payload_mapping: payload };
 }
 
 export function deliveryStatusLabel(status: string): string {
@@ -1192,12 +1400,18 @@ export function deliveryStatusLabel(status: string): string {
   return key === undefined ? status : t(key);
 }
 
-function BindingsTab() {
+function BindingsTab(props: {
+  readonly instanceId: string | null;
+  readonly onClearFilter: () => void;
+}) {
   const auth = useAuth();
+  const toast = useToast();
   const [bindings, setBindings] = useState<BindingWire[] | null>(null);
   const [instances, setInstances] = useState<InstanceWire[] | null>(null);
   const [connectors, setConnectors] = useState<ConnectorSummary[] | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [editor, setEditor] = useState<BindingWire | "create" | null>(null);
+  const [check, setCheck] = useState<DeliveryCheck | null>(null);
+  const [changing, setChanging] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
     void Promise.all([
@@ -1215,54 +1429,120 @@ function BindingsTab() {
   useEffect(load, [load]);
   if (error !== null) return <ErrorPanel message={error} />;
   if (bindings === null || instances === null || connectors === null) return <Spinner />;
+
+  const instanceFilter = props.instanceId;
+  const selected = instances.find((item) => item.id === instanceFilter);
+  const visible =
+    instanceFilter === null
+      ? bindings
+      : bindings.filter((binding) =>
+          binding.actions.some((action) => action.instance_id === instanceFilter),
+        );
+
+  const toggle = (binding: BindingWire, enabled: boolean) => {
+    setChanging(binding.id);
+    void apiPatch<BindingWire>(`/integrations/bindings/${binding.id}`, { enabled })
+      .then((saved) => {
+        setBindings(
+          (current) => current?.map((item) => (item.id === saved.id ? saved : item)) ?? null,
+        );
+        toast(t("integrations.binding_saved"), "success");
+      })
+      .catch((cause: ApiError) => toast(errorText(cause.code) ?? cause.message, "error"))
+      .finally(() => setChanging(null));
+  };
+
   return (
     <div className="pcms-stack">
-      {auth.can("integrations.configure") && instances.length > 0 ? (
-        <div className="pcms-toolbar">
-          <span className="pcms-toolbar__spacer" />
-          <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
+      <div className="pcms-toolbar">
+        {instanceFilter !== null ? (
+          <>
+            <span>{selected?.name}</span>
+            <Button size="sm" onClick={props.onClearFilter}>
+              {t("integrations.show_all_bindings")}
+            </Button>
+          </>
+        ) : null}
+        <span className="pcms-toolbar__spacer" />
+        {auth.can("integrations.configure") && instances.length > 0 ? (
+          <Button size="sm" variant="primary" onClick={() => setEditor("create")}>
             {t("integrations.add_binding")}
           </Button>
-        </div>
-      ) : null}
-      {createOpen ? (
-        <CreateBindingDialog
-          instances={instances}
+        ) : null}
+      </div>
+      {editor !== null ? (
+        <BindingDialog
+          instances={
+            selected === undefined
+              ? instances
+              : [selected, ...instances.filter((item) => item.id !== selected.id)]
+          }
           connectors={connectors}
-          onClose={() => setCreateOpen(false)}
-          onCreated={load}
+          binding={editor === "create" ? undefined : editor}
+          onClose={() => setEditor(null)}
+          onSaved={load}
         />
       ) : null}
-      {bindings.length === 0 ? (
+      {check !== null ? <DeliveryCheckDialog check={check} onClose={() => setCheck(null)} /> : null}
+      {visible.length === 0 ? (
         <EmptyState
           title={t("integrations.bindings_empty_title")}
           hint={t("integrations.bindings_empty_hint")}
         />
       ) : (
-        bindings.map((binding) => (
+        visible.map((binding) => (
           <Card key={binding.id} title={humanEvent(binding.event_type)}>
             <div className="pcms-row">
               <Badge tone={binding.enabled ? "success" : "neutral"}>
-                {binding.enabled
-                  ? t("integrations.binding_enabled")
-                  : t("integrations.binding_disabled")}
+                {t(
+                  binding.enabled
+                    ? "integrations.binding_enabled"
+                    : "integrations.binding_disabled",
+                )}
               </Badge>
               <span className="pcms-picker-row__meta">{binding.event_type}</span>
-              <span>
-                {t("integrations.actions_count")} {binding.actions.length}
-              </span>
+              {auth.can("integrations.configure") &&
+              (auth.can("leads.read") ||
+                !binding.actions.some(
+                  (action) => action.action_type === "send_lead_notification",
+                )) ? (
+                <>
+                  <Button onClick={() => setEditor(binding)}>
+                    {t("integrations.edit_binding")}
+                  </Button>
+                  <Switch
+                    checked={binding.enabled}
+                    label={t("integrations.binding_active")}
+                    disabled={changing !== null}
+                    onChange={(enabled) => toggle(binding, enabled)}
+                  />
+                </>
+              ) : null}
+              {binding.enabled &&
+              binding.event_type === "LeadCreated" &&
+              binding.actions.some((action) =>
+                instances.some(
+                  (instance) => instance.id === action.instance_id && instance.enabled,
+                ),
+              ) &&
+              auth.can("integrations.deliveries.read") ? (
+                <Button onClick={() => setCheck({ bindingId: binding.id, since: Date.now() })}>
+                  {t("integrations.check_delivery")}
+                </Button>
+              ) : null}
+            </div>
+            <ul>
               {binding.actions.map((action, index) => {
-                const record = action as { readonly instance_id?: string };
-                const instance = instances.find((item) => item.id === record.instance_id);
+                const instance = instances.find((item) => item.id === action.instance_id);
                 return (
-                  <span key={record.instance_id ?? index}>
-                    {instance === undefined
-                      ? "—"
-                      : `${instance.name} · ${connectorTitle(connectors, instance.connector_type)}`}
-                  </span>
+                  // biome-ignore lint/suspicious/noArrayIndexKey: action position identifies a binding action.
+                  <li key={index}>
+                    {instance?.name ?? action.instance_id} ·{" "}
+                    {actionLabel(action.action_type, instance?.connector_type ?? "")}
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </Card>
         ))
       )}
@@ -1270,129 +1550,449 @@ function BindingsTab() {
   );
 }
 
-/** Human binding flow (owner sketch): WHEN (event) → WHERE (connection).
- * Optional filters and exotic mappings stay behind the API/MCP surface —
- * no rules engine invented here. */
-function CreateBindingDialog(props: {
+interface ActionDraft {
+  readonly instanceId: string;
+  readonly actionType: string;
+  readonly destination: string;
+  readonly saved?: BindingActionWire;
+}
+
+function draftFrom(action: BindingActionWire): ActionDraft {
+  const to = action.payload_mapping["to"] as { $literal?: unknown } | undefined;
+  return {
+    instanceId: action.instance_id,
+    actionType: action.action_type,
+    destination: typeof to?.$literal === "string" ? to.$literal : "",
+    saved: action,
+  };
+}
+
+const LEAD_FILTER_FIELDS = ["source_type", "form_definition_id", "classification"] as const;
+type LeadFilterField = (typeof LEAD_FILTER_FIELDS)[number];
+const LEAD_SOURCE_KEYS: Readonly<Record<string, string>> = {
+  FORM_SUBMISSION: "integrations.source_form",
+  QUIZ_RUN: "integrations.source_quiz",
+};
+
+function BindingDialog(props: {
   readonly instances: readonly InstanceWire[];
   readonly connectors: readonly ConnectorSummary[];
+  readonly binding?: BindingWire | undefined;
+  readonly proposal?: boolean;
   readonly onClose: () => void;
-  readonly onCreated: () => void;
+  readonly onSaved: () => void;
 }) {
   const toast = useToast();
-  const [eventType, setEventType] = useState("LeadCreated");
-  const [instanceId, setInstanceId] = useState(props.instances[0]?.id ?? "");
-  const [emailDestination, setEmailDestination] = useState("");
+  const auth = useAuth();
+  const formId = useId();
+  const saved = props.binding;
+  const canReadLeads = auth.can("leads.read");
+  const canReadForms = auth.can("forms.read_definition");
+  const connectorFor = (id: string) =>
+    props.connectors.find(
+      (connector) =>
+        connector.connector_type === props.instances.find((item) => item.id === id)?.connector_type,
+    );
+  const [eventType, setEventType] = useState(saved?.event_type ?? "LeadCreated");
+  const [enabled, setEnabled] = useState(saved?.enabled ?? false);
+  const [actions, setActions] = useState<ActionDraft[]>(() => {
+    if (saved !== undefined) return saved.actions.map(draftFrom);
+    const instanceId = props.instances[0]?.id ?? "";
+    return [
+      {
+        instanceId,
+        actionType: availableActions(connectorFor(instanceId), eventType, canReadLeads)[0] ?? "",
+        destination: "",
+      },
+    ];
+  });
+  const [filters, setFilters] = useState<Partial<Record<LeadFilterField, string>>>({});
+  const [forms, setForms] = useState<readonly { id: string; title: string }[] | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!canReadForms || eventType !== "LeadCreated") return;
+    void apiGet<{ items: { id: string; title: string }[] }>("/forms")
+      .then((page) => setForms(page.items))
+      .catch(() => setFormError(t("integrations.forms_unavailable")));
+  }, [canReadForms, eventType]);
 
-  const instance = props.instances.find((item) => item.id === instanceId);
-  const connectorType = instance?.connector_type ?? "";
-  const action =
-    instance === undefined ? null : defaultActionFor(connectorType, eventType, emailDestination);
+  const originalConditions = saved?.conditions ?? [];
+  const simpleCondition = (field: LeadFilterField) => {
+    const terms = originalConditions.filter((item) => item.field === field);
+    const condition = terms[0];
+    return terms.length === 1 && condition?.op === "eq" && typeof condition.value === "string"
+      ? condition
+      : undefined;
+  };
+  const filterLocked = (field: LeadFilterField) => {
+    const original = simpleCondition(field);
+    return (
+      originalConditions.some((item) => item.field === field && item !== original) ||
+      (field === "source_type" &&
+        original !== undefined &&
+        !Object.hasOwn(LEAD_SOURCE_KEYS, String(original.value)))
+    );
+  };
+  const filterValue = (field: LeadFilterField) =>
+    filters[field] ?? String(simpleCondition(field)?.value ?? "");
+  const hasCustomConditions = originalConditions.some((item) => {
+    const field = LEAD_FILTER_FIELDS.find((candidate) => candidate === item.field);
+    return field === undefined || filterLocked(field) || eventType !== "LeadCreated";
+  });
 
-  const submit = () => {
-    if (action === null) return;
-    setBusy(true);
+  const resetAction = (draft: ActionDraft, instanceId: string, nextEvent: string): ActionDraft => ({
+    instanceId,
+    actionType: availableActions(connectorFor(instanceId), nextEvent, canReadLeads)[0] ?? "",
+    destination: draft.destination,
+  });
+
+  const submit = async () => {
+    if (busy) return;
     setError(null);
-    void apiPost("/integrations/bindings", {
-      event_type: eventType,
-      enabled: true,
-      actions: [
-        {
-          instance_id: instanceId,
-          action_type: action.actionType,
-          payload_mapping: action.payloadMapping,
-        },
-      ],
-    })
-      .then(() => {
-        setBusy(false);
-        toast(t("integrations.binding_created"), "success");
-        props.onCreated();
-        props.onClose();
-      })
-      .catch((cause: unknown) => {
-        setBusy(false);
-        setError(
-          cause instanceof ApiError
-            ? (errorText(cause.code) ?? cause.message)
-            : (cause as Error).message,
-        );
-      });
+    if (actions.length === 0 || actions.some((draft) => draft.actionType === "")) {
+      setError(t("integrations.binding_no_default_action"));
+      return;
+    }
+    const updatedActions = actions.map((draft) => {
+      const email = connectorFor(draft.instanceId)?.connector_type === "email";
+      if (draft.saved !== undefined) {
+        if (draft.destination === draftFrom(draft.saved).destination) return draft.saved;
+        return {
+          ...draft.saved,
+          payload_mapping: { ...draft.saved.payload_mapping, to: { $literal: draft.destination } },
+        };
+      }
+      return makeAction(draft.actionType, eventType, draft.instanceId, draft.destination, email);
+    });
+    const conditions = [
+      ...originalConditions.filter(
+        (condition) =>
+          !LEAD_FILTER_FIELDS.some(
+            (field) => filters[field] !== undefined && simpleCondition(field) === condition,
+          ),
+      ),
+      ...LEAD_FILTER_FIELDS.flatMap((field) => {
+        const value = filters[field]?.trim();
+        return value ? [{ field, op: "eq", value }] : [];
+      }),
+    ];
+    setBusy(true);
+    try {
+      if (saved === undefined) {
+        if (props.proposal) {
+          const current = await apiGet<{ items: BindingWire[] }>("/integrations/bindings");
+          if (
+            current.items.some(
+              (binding) =>
+                binding.event_type === eventType &&
+                binding.actions.some((action) =>
+                  updatedActions.some(
+                    (draft) =>
+                      draft.instance_id === action.instance_id &&
+                      draft.action_type === action.action_type,
+                  ),
+                ),
+            )
+          ) {
+            setError(t("integrations.binding_already_exists"));
+            props.onSaved();
+            return;
+          }
+        }
+        await apiPost("/integrations/bindings", {
+          event_type: eventType,
+          enabled,
+          actions: updatedActions,
+          conditions,
+        });
+      } else {
+        await apiPatch(`/integrations/bindings/${saved.id}`, {
+          enabled,
+          ...(updatedActions.some((action, index) => action !== saved.actions[index])
+            ? { actions: updatedActions }
+            : {}),
+          ...(Object.keys(filters).length > 0 ? { conditions } : {}),
+        });
+      }
+      toast(
+        t(saved === undefined ? "integrations.binding_created" : "integrations.binding_saved"),
+        "success",
+      );
+      props.onSaved();
+      props.onClose();
+    } catch (cause) {
+      setError(
+        cause instanceof ApiError
+          ? (errorText(cause.code) ?? cause.message)
+          : (cause as Error).message,
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <Dialog
       open
-      onClose={props.onClose}
-      title={t("integrations.binding_create_title")}
+      onClose={() => {
+        if (!busy) props.onClose();
+      }}
+      title={t(
+        props.proposal
+          ? "integrations.configure_delivery"
+          : saved === undefined
+            ? "integrations.binding_create_title"
+            : "integrations.binding_edit_title",
+      )}
       footer={
         <>
-          <Button onClick={props.onClose}>{t("cancel")}</Button>
-          <Button variant="primary" disabled={busy || action === null} onClick={submit}>
-            {t("save")}
+          <Button disabled={busy} onClick={props.onClose}>
+            {t("cancel")}
+          </Button>
+          <Button variant="primary" type="submit" form={formId} disabled={busy}>
+            {t(busy ? "saving" : "save")}
           </Button>
         </>
       }
     >
-      <Field label={t("integrations.binding_when")} required>
-        <Select value={eventType} onChange={(event) => setEventType(event.target.value)}>
-          {Object.keys(EVENT_LABEL_KEYS).map((type) => (
-            <option key={type} value={type}>
-              {humanEvent(type)}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label={t("integrations.binding_where")} required>
-        <Select value={instanceId} onChange={(event) => setInstanceId(event.target.value)}>
-          {props.instances.map((item) => (
-            <option key={item.id} value={item.id}>
-              {`${item.name} — ${connectorTitle(props.connectors, item.connector_type)}`}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      {connectorType === "email" ? (
-        <Field label={t("integrations.binding_email_destination")} required>
-          <Input
-            value={emailDestination}
-            maxLength={320}
-            placeholder="cms@example.com"
-            onChange={(event) => setEmailDestination(event.target.value)}
-          />
-        </Field>
-      ) : null}
-      <p className="pcms-field__hint">
-        {action === null
-          ? t("integrations.binding_no_default_action")
-          : `${t("integrations.binding_action_preview")}: ${action.actionType}`}
-        {action === null ? null : (
-          <span className="pcms-picker-row__meta">
-            {" "}
-            · {humanEvent(eventType)} ({eventType})
-          </span>
+      <form
+        id={formId}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        {saved === undefined && !props.proposal ? (
+          <Field label={t("integrations.binding_when")} required>
+            <Select
+              name="event_type"
+              value={eventType}
+              onChange={(event) => {
+                const next = event.target.value;
+                setEventType(next);
+                setActions((current) =>
+                  current.map((draft) => resetAction(draft, draft.instanceId, next)),
+                );
+                setFilters({});
+              }}
+            >
+              {Object.keys(EVENT_LABEL_KEYS).map((type) => (
+                <option key={type} value={type}>
+                  {humanEvent(type)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : (
+          <p>{humanEvent(eventType)}</p>
         )}
-      </p>
-      {error !== null ? (
-        <div className="pcms-field__error" role="alert">
-          {error}
-        </div>
-      ) : null}
+        {eventType === "LeadCreated" ? (
+          <>
+            {!filterLocked("source_type") ? (
+              <Field label={t("integrations.binding_source")}>
+                <Select
+                  name="source_type"
+                  value={filterValue("source_type")}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setFilters((current) => ({
+                      ...current,
+                      source_type: value,
+                      ...(value === "QUIZ_RUN" &&
+                      !filterLocked("form_definition_id") &&
+                      canReadForms
+                        ? { form_definition_id: "" }
+                        : {}),
+                    }));
+                  }}
+                >
+                  <option value="">{t("integrations.source_any")}</option>
+                  {Object.entries(LEAD_SOURCE_KEYS).map(([value, key]) => (
+                    <option key={value} value={value}>
+                      {t(key)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : null}
+            {canReadForms &&
+            !filterLocked("form_definition_id") &&
+            filterValue("source_type") !== "QUIZ_RUN" ? (
+              <Field
+                label={t("integrations.binding_form")}
+                {...(formError === null ? {} : { error: formError })}
+              >
+                <Select
+                  name="form_definition_id"
+                  value={filterValue("form_definition_id")}
+                  disabled={forms === null}
+                  onChange={(event) =>
+                    setFilters((current) => ({
+                      ...current,
+                      form_definition_id: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="">{t("integrations.form_any")}</option>
+                  {filterValue("form_definition_id") &&
+                  !forms?.some((item) => item.id === filterValue("form_definition_id")) ? (
+                    <option value={filterValue("form_definition_id")}>
+                      {t("integrations.form_original")}
+                    </option>
+                  ) : null}
+                  {forms?.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : null}
+            {!filterLocked("classification") ? (
+              <Field
+                label={t("integrations.binding_classification")}
+                hint={t("integrations.binding_classification_hint")}
+              >
+                <Input
+                  name="classification"
+                  value={filterValue("classification")}
+                  maxLength={120}
+                  onChange={(event) =>
+                    setFilters((current) => ({ ...current, classification: event.target.value }))
+                  }
+                />
+              </Field>
+            ) : null}
+          </>
+        ) : null}
+        {hasCustomConditions ? (
+          <p className="pcms-field__hint">{t("integrations.binding_custom_conditions")}</p>
+        ) : null}
+        {actions.map((draft, index) => {
+          const connector = connectorFor(draft.instanceId);
+          const email = connector?.connector_type === "email";
+          const options = availableActions(connector, eventType, canReadLeads);
+          const locked =
+            draft.saved !== undefined &&
+            (!options.includes(draft.actionType) ||
+              (email && draftFrom(draft.saved).destination === ""));
+          const update = (next: ActionDraft) =>
+            setActions((current) =>
+              current.map((item, itemIndex) => (itemIndex === index ? next : item)),
+            );
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: editing preserves the original action positions.
+            <fieldset key={index} className="pcms-fieldset" disabled={busy || locked}>
+              <legend>{t("integrations.binding_action_number", { index: index + 1 })}</legend>
+              <Field label={t("integrations.binding_where")} required>
+                <Select
+                  name={`instance_${index}`}
+                  value={draft.instanceId}
+                  onChange={(event) => update(resetAction(draft, event.target.value, eventType))}
+                >
+                  {!props.instances.some((item) => item.id === draft.instanceId) ? (
+                    <option value={draft.instanceId}>{draft.instanceId}</option>
+                  ) : null}
+                  {props.instances.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {`${item.name} — ${connectorTitle(props.connectors, item.connector_type)}`}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label={t("integrations.binding_action_preview")} required>
+                <Select
+                  name={`action_${index}`}
+                  value={draft.actionType}
+                  onChange={(event) =>
+                    update({
+                      instanceId: draft.instanceId,
+                      actionType: event.target.value,
+                      destination: draft.destination,
+                    })
+                  }
+                >
+                  {!options.includes(draft.actionType) ? (
+                    <option value={draft.actionType}>
+                      {draft.actionType
+                        ? actionLabel(draft.actionType, connector?.connector_type ?? "")
+                        : "—"}
+                    </option>
+                  ) : null}
+                  {options.map((type) => (
+                    <option key={type} value={type}>
+                      {actionLabel(type, connector?.connector_type ?? "")}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {email && !locked ? (
+                <Field
+                  label={t("integrations.binding_email_destination")}
+                  required
+                  {...(draft.actionType === "send_lead_notification"
+                    ? { hint: t("integrations.binding_email_approval") }
+                    : {})}
+                >
+                  <Input
+                    name={`email_${index}`}
+                    type="email"
+                    required
+                    maxLength={320}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    value={draft.destination}
+                    onChange={(event) => update({ ...draft, destination: event.target.value })}
+                  />
+                </Field>
+              ) : null}
+              {locked ? (
+                <p className="pcms-field__hint">{t("integrations.binding_custom_action")}</p>
+              ) : null}
+            </fieldset>
+          );
+        })}
+        <Switch checked={enabled} label={t("integrations.binding_active")} onChange={setEnabled} />
+        {error !== null ? (
+          <div className="pcms-field__error" role="alert">
+            {error}
+          </div>
+        ) : null}
+      </form>
     </Dialog>
   );
 }
 
-function DeliveriesTab(props: { readonly failuresOnly?: boolean }) {
+function DeliveryCheckDialog(props: {
+  readonly check: DeliveryCheck;
+  readonly onClose: () => void;
+}) {
+  return (
+    <Dialog open wide title={t("integrations.check_delivery")} onClose={props.onClose}>
+      <p>{t("integrations.check_delivery_submit")}</p>
+      <p className="pcms-field__hint">{t("integrations.check_delivery_identify")}</p>
+      <DeliveriesTab check={props.check} />
+    </Dialog>
+  );
+}
+
+function DeliveriesTab(props: { readonly failuresOnly?: boolean; readonly check?: DeliveryCheck }) {
   const auth = useAuth();
   const [deliveries, setDeliveries] = useState<DeliveryWire[] | null>(null);
   const [instances, setInstances] = useState<InstanceWire[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [attemptsFor, setAttemptsFor] = useState<{ id: string; attempts: AttemptWire[] } | null>(
     null,
   );
   const load = useCallback(() => {
+    setRefreshing(true);
+    setError(null);
+    const params = new URLSearchParams();
+    if (props.check?.instanceId !== undefined) params.set("instance_id", props.check.instanceId);
+    if (props.check?.bindingId !== undefined) params.set("binding_id", props.check.bindingId);
     // The list op filters by a single status: the failures view must merge
     // both failure states or permanent dead-letters stay invisible here.
     const failuresPage = props.failuresOnly
@@ -1402,29 +2002,60 @@ function DeliveriesTab(props: { readonly failuresOnly?: boolean }) {
         ]).then(([retryable, permanent]) => ({
           items: [...retryable.items, ...permanent.items],
         }))
-      : apiGet<{ items: DeliveryWire[] }>("/integrations/deliveries");
+      : apiGet<{ items: DeliveryWire[] }>(
+          params.size === 0 ? "/integrations/deliveries" : `/integrations/deliveries?${params}`,
+        );
     void Promise.all([failuresPage, apiGet<{ items: InstanceWire[] }>("/integrations/instances")])
       .then(([deliveriesPage, instancesPage]) => {
-        setDeliveries(deliveriesPage.items);
+        setDeliveries(
+          deliveriesPage.items.filter(
+            (delivery) =>
+              props.check === undefined ||
+              (delivery.event_type === "LeadCreated" &&
+                Date.parse(delivery.created_at) >= props.check.since),
+          ),
+        );
         setInstances(instancesPage.items);
       })
-      .catch((cause: Error) => setError(cause.message));
-  }, [props.failuresOnly]);
+      .catch((cause: Error) => setError(cause.message))
+      .finally(() => setRefreshing(false));
+  }, [props.failuresOnly, props.check]);
   useEffect(() => {
     load();
   }, [load]);
-  if (error !== null) return <ErrorPanel message={error} />;
+  const refresh =
+    props.check === undefined ? null : (
+      <Button onClick={load} disabled={refreshing}>
+        {t("integrations.refresh_delivery")}
+      </Button>
+    );
+  if (error !== null)
+    return (
+      <>
+        <ErrorPanel message={error} />
+        {refresh}
+      </>
+    );
   if (deliveries === null || instances === null) return <Spinner />;
   if (deliveries.length === 0) {
     return (
-      <EmptyState
-        title={
-          props.failuresOnly === true
-            ? t("integrations.deliveries_empty_failures")
-            : t("integrations.deliveries_empty_none")
-        }
-        hint={t("integrations.deliveries_empty_hint")}
-      />
+      <>
+        {refresh}
+        <EmptyState
+          title={t(
+            props.check !== undefined
+              ? "integrations.check_delivery_empty"
+              : props.failuresOnly === true
+                ? "integrations.deliveries_empty_failures"
+                : "integrations.deliveries_empty_none",
+          )}
+          hint={t(
+            props.check === undefined
+              ? "integrations.deliveries_empty_hint"
+              : "integrations.check_delivery_empty_hint",
+          )}
+        />
+      </>
     );
   }
   return (
@@ -1432,6 +2063,7 @@ function DeliveriesTab(props: { readonly failuresOnly?: boolean }) {
       className="pcms-stack"
       data-testid={props.failuresOnly === true ? "delivery-failures" : "delivery-list"}
     >
+      {refresh}
       {deliveries.map((delivery) => {
         const instance = instances.find((item) => item.id === delivery.instance_id);
         return (
@@ -1439,6 +2071,15 @@ function DeliveriesTab(props: { readonly failuresOnly?: boolean }) {
             <div className="pcms-row">
               <StatusBadge status={delivery.status} />
               <span>{instance?.name ?? delivery.instance_id}</span>
+              {props.check !== undefined ? (
+                <>
+                  <span>{actionLabel(delivery.action_type, instance?.connector_type ?? "")}</span>
+                  <time dateTime={delivery.created_at}>
+                    {new Date(delivery.created_at).toLocaleString()}
+                  </time>
+                  <span className="pcms-picker-row__meta">{delivery.outbox_event_id}</span>
+                </>
+              ) : null}
               <span>
                 {t("integrations.attempts")} {delivery.attempt_count}/{delivery.max_attempts}
               </span>
@@ -1465,7 +2106,7 @@ function DeliveriesTab(props: { readonly failuresOnly?: boolean }) {
                   {t("integrations.attempts_history")}
                 </Button>
               )}
-              {auth.can("integrations.retry") && (
+              {props.check === undefined && auth.can("integrations.retry") && (
                 <Button
                   onClick={() => {
                     void apiPost(`/integrations/deliveries/${delivery.id}/retry`)
@@ -1479,15 +2120,22 @@ function DeliveriesTab(props: { readonly failuresOnly?: boolean }) {
             </div>
             {attemptsFor?.id === delivery.id && (
               <ul data-testid="attempt-history">
-                {attemptsFor.attempts.map((attempt) => (
-                  <li key={attempt.attempt_no}>
-                    {t("integrations.attempt")} {attempt.attempt_no}:{" "}
-                    {deliveryStatusLabel(attempt.result)}
-                    {attempt.provider_error_code !== null
-                      ? ` — ${attempt.provider_error_code}`
-                      : ""}
-                  </li>
-                ))}
+                {attemptsFor.attempts.map((attempt) => {
+                  const field = hqRejectedField(attempt);
+                  return (
+                    <li key={attempt.attempt_no}>
+                      {t("integrations.attempt")} {attempt.attempt_no}:{" "}
+                      {deliveryStatusLabel(attempt.result)}
+                      {attempt.provider_error_code ? ` — ${attempt.provider_error_code}` : ""}
+                      {field === null ? null : (
+                        <>
+                          {" "}
+                          · <span>{t("integrations.hq_field_rejected", { field })}</span>
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Card>
@@ -1533,6 +2181,7 @@ function InboundTab() {
 export function IntegrationsScreen() {
   const auth = useAuth();
   const [tab, setTab] = useState("connections");
+  const [bindingInstanceId, setBindingInstanceId] = useState<string | null>(null);
   const tabs = [
     ...(auth.can("integrations.read")
       ? [{ id: "connections", title: t("integrations.tab_connections") }]
@@ -1561,7 +2210,10 @@ export function IntegrationsScreen() {
           <Tabs
             items={tabs}
             active={active}
-            onSelect={setTab}
+            onSelect={(next) => {
+              setBindingInstanceId(null);
+              setTab(next);
+            }}
             label={t("integrations.sections_label")}
           />
           {active === "connections" && (
@@ -1571,12 +2223,20 @@ export function IntegrationsScreen() {
               aria-label={t("integrations.tab_connections")}
             >
               <MailSettingsCard />
-              <ConnectionsTab />
+              <ConnectionsTab
+                onManage={(instanceId) => {
+                  setBindingInstanceId(instanceId);
+                  setTab("bindings");
+                }}
+              />
             </div>
           )}
           {active === "bindings" && (
             <div role="tabpanel" id="panel-bindings" aria-label={t("integrations.tab_bindings")}>
-              <BindingsTab />
+              <BindingsTab
+                instanceId={bindingInstanceId}
+                onClearFilter={() => setBindingInstanceId(null)}
+              />
             </div>
           )}
           {active === "deliveries" && (

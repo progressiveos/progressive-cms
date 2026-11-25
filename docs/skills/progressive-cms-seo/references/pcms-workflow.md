@@ -72,7 +72,7 @@ Draft может переиспользовать WORKING. Перед patch пр
 
 ### Если утверждённый документ ещё не имеет страницы/маршрута
 
-Создай entry через `POST /entries` по обнаруженной схеме и подходящему шаблону, используя только утверждённый текст. Сохрани entry/revision ids, проверь/preview/seal. Direct publish без live route вернёт `PUBLICATION_ROUTE_MISSING`: нужна ChangeSet с route operation. `POST /changesets` с `{ "title": "Publish approved page" }`, затем в возвращённый id `POST /changesets/<id>/items`:
+Создай entry через `POST /entries` по обнаруженной схеме и подходящему шаблону, используя только утверждённый текст. Сохрани entry/revision ids и проверь точный preview. Для одной страницы передай согласованный адрес и generation WORKING revision в `on_site` запроса `POST /publications/publish`: Core создаёт маршрут, seal-ит эту generation и публикует атомарно. Для нескольких страниц используй ChangeSet с route operations. `POST /changesets` с `{ "title": "Publish approved pages" }`, затем в возвращённый id `POST /changesets/<id>/items`:
 
 ```json
 {

@@ -13,7 +13,6 @@ import { useToast } from "../../../design/toast.js";
 import { Tooltip } from "../../../design/tooltip.js";
 import { Badge, Button, EmptyState, Spinner, StatusBadge } from "../../../design/ui.js";
 import { formatDateTime, t } from "../../../i18n/index.js";
-import { loadEntryTitles } from "../fields/pickers.js";
 
 interface PublicationWire {
   readonly state: "PUBLISHED" | "UNPUBLISHED";
@@ -31,14 +30,17 @@ interface ValidateResult {
   }[];
 }
 
-type PendingAction = { readonly kind: "publish" } | { readonly kind: "unpublish" } | null;
-
 export function PublicationTab(props: {
   readonly entryId: string;
+  readonly routePath: string | null;
+  readonly publicationGeneration: number;
   readonly revisionId: string | null;
   readonly revisionState: "WORKING" | "SEALED" | null;
   readonly generation: number;
   readonly onPublicationChanged: () => void;
+  readonly onPublish: () => void;
+  readonly canPublish: boolean;
+  readonly publishing: boolean;
 }) {
   const auth = useAuth();
   const toast = useToast();
@@ -48,9 +50,8 @@ export function PublicationTab(props: {
   const [validation, setValidation] = useState<ValidateResult | null>(null);
   const [validating, setValidating] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<PendingAction>(null);
+  const [unpublishing, setUnpublishing] = useState(false);
   const [pendingError, setPendingError] = useState<string | null>(null);
-  const [entryTitle, setEntryTitle] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     apiGet<PublicationWire>(`/publications/entry/${props.entryId}`)
@@ -64,19 +65,8 @@ export function PublicationTab(props: {
       });
   }, [props.entryId]);
 
-  useEffect(reload, [reload]);
-  useEffect(() => {
-    let cancelled = false;
-    loadEntryTitles()
-      .then((titles) => {
-        if (!cancelled) setEntryTitle(titles.get(props.entryId) ?? null);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [props.entryId]);
-
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the editor publishes through the same workspace.
+  useEffect(reload, [reload, props.publicationGeneration]);
   const environment =
     bootstrap === null
       ? null
@@ -90,7 +80,7 @@ export function PublicationTab(props: {
     try {
       await action();
       toast(success, "success");
-      setPending(null);
+      setUnpublishing(false);
       reload();
       props.onPublicationChanged();
     } catch (caught) {
@@ -128,8 +118,7 @@ export function PublicationTab(props: {
   const isPublished = publication?.state === "PUBLISHED";
   const canSeal = auth.can("revision.seal") && props.revisionState === "WORKING";
   const canPreview = auth.can("preview.create") && props.revisionState === "SEALED";
-  const canPublish = auth.can("publication.publish") && props.revisionState === "SEALED";
-  const canUnpublish = auth.can("publication.unpublish") && isPublished;
+  const canUnpublish = auth.can("publication.unpublish") && isPublished && props.routePath !== null;
 
   // Draft vs publish validation (Admin spec §22): distinct human states —
   // "Draft saved / Ready to seal / Ready to publish" never conflate.
@@ -218,25 +207,26 @@ export function PublicationTab(props: {
         <Button
           size="sm"
           variant="primary"
-          disabled={!canPublish || busy}
-          onClick={() => {
-            setPendingError(null);
-            setPending({ kind: "publish" });
-          }}
+          disabled={!props.canPublish || busy || props.publishing}
+          onClick={props.onPublish}
         >
-          {t("publication_publish")}
+          {t(
+            props.routePath === null ? "publication.address_action" : "publication.publish_on_site",
+          )}
         </Button>
-        <Button
-          size="sm"
-          variant="danger"
-          disabled={!canUnpublish || busy}
-          onClick={() => {
-            setPendingError(null);
-            setPending({ kind: "unpublish" });
-          }}
-        >
-          {t("publication_unpublish")}
-        </Button>
+        {canUnpublish && (
+          <Button
+            size="sm"
+            variant="danger"
+            disabled={busy || props.publishing}
+            onClick={() => {
+              setPendingError(null);
+              setUnpublishing(true);
+            }}
+          >
+            {t("publication_unpublish")}
+          </Button>
+        )}
       </div>
 
       {validation !== null && !validation.ok ? (
@@ -253,56 +243,23 @@ export function PublicationTab(props: {
       ) : null}
 
       <div className="pcms-panel">
-        {isPublished ? (
+        {isPublished && props.routePath !== null ? (
           <p>
-            <Badge tone="success">{t("publication_state_published")}</Badge>{" "}
-            {t("publication_generation")} {publication?.generation}, {t("publication_revision")}{" "}
-            {publication?.current_revision_id?.slice(0, 8)}…, {t("publication_since")}{" "}
-            {publication?.published_at === null ? "—" : formatDateTime(publication.published_at)}
+            <Badge tone="success">{t("publication.online")}</Badge> <code>{props.routePath}</code>
+            {publication?.published_at && <> · {formatDateTime(publication.published_at)}</>}
           </p>
-        ) : publication === null ? (
-          <p className="pcms-text-muted">{t("publication_never")}</p>
         ) : (
-          <p className="pcms-text-muted">{t("publication_unpublished")}</p>
+          <>
+            <Badge tone="warning">{t("publication.offline")}</Badge>
+            {props.routePath === null && <p>{t("publication.address_explanation")}</p>}
+          </>
         )}
       </div>
 
       <ConfirmDialog
-        open={pending?.kind === "publish"}
+        open={unpublishing}
         onClose={() => {
-          setPending(null);
-          setPendingError(null);
-        }}
-        onConfirm={() =>
-          void run(
-            () =>
-              apiPost("/publications/publish", {
-                entity_type: "entry",
-                entity_id: props.entryId,
-                target_revision_id: props.revisionId,
-                expected_generation: publication?.generation ?? 0,
-              }),
-            t("publish_done"),
-          )
-        }
-        title={t("publish_confirm_title")}
-        body={t("publish_confirm_body")}
-        details={[
-          { label: t("publish_confirm_entry"), value: entryTitle ?? props.entryId },
-          { label: t("publish_confirm_route"), value: "—" },
-          ...(environment === null
-            ? []
-            : [{ label: t("publish_confirm_env"), value: environment }]),
-        ]}
-        confirmLabel={t("publication_publish")}
-        tone="primary"
-        busy={busy}
-        error={pendingError}
-      />
-      <ConfirmDialog
-        open={pending?.kind === "unpublish"}
-        onClose={() => {
-          setPending(null);
+          setUnpublishing(false);
           setPendingError(null);
         }}
         onConfirm={() =>

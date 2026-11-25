@@ -13,7 +13,7 @@ export function makeMailRoutes(): ApiRoute[] {
         url: "/mail/test",
         operationId: "test_mail_transport",
         summary:
-          "Probe the mail transport. Without overrides probes the configured transport (with `to`, one test message is delivered); with host/port/mode/username/password probes the values as typed (unsaved settings), falling back to the stored password when none is typed. Never returns or logs credentials.",
+          "Probe the configured transport (with `to`, send one test message), or probe unsaved connection settings. A stored password is reused only for the same SMTP connection and username.",
         tag: "integrations",
         auth: "authenticated",
         permission: "integrations.test",
@@ -26,7 +26,7 @@ export function makeMailRoutes(): ApiRoute[] {
             port: { type: "integer", minimum: 1, maximum: 65535 },
             mode: { enum: ["smtps", "starttls", "plain"] },
             username: { type: "string", maxLength: 320 },
-            password: { type: "string", minLength: 1, maxLength: 1024 },
+            password: { type: ["string", "null"], minLength: 1, maxLength: 1024 },
           },
         },
       },
@@ -37,17 +37,16 @@ export function makeMailRoutes(): ApiRoute[] {
           port?: number;
           mode?: "smtps" | "starttls" | "plain";
           username?: string;
-          password?: string;
+          password?: string | null;
         } = {
           ...(typeof body.host === "string" && body.host.length > 0 ? { host: body.host } : {}),
           ...(typeof body.port === "number" ? { port: body.port } : {}),
           ...(body.mode === "smtps" || body.mode === "starttls" || body.mode === "plain"
             ? { mode: body.mode }
             : {}),
-          ...(typeof body.username === "string" && body.username.length > 0
-            ? { username: body.username }
-            : {}),
-          ...(typeof body.password === "string" && body.password.length > 0
+          ...(typeof body.username === "string" ? { username: body.username } : {}),
+          ...(body.password === null ||
+          (typeof body.password === "string" && body.password.length > 0)
             ? { password: body.password }
             : {}),
         };
@@ -81,7 +80,7 @@ export function makeMailRoutes(): ApiRoute[] {
         url: "/mail/settings",
         operationId: "update_mail_settings",
         summary:
-          "Save Admin-managed SMTP settings. Enabling verifies the connection before persisting; the password is write-only (string stores encrypted, null clears, absent keeps).",
+          "Save Admin-managed SMTP settings. Enabling verifies the connection before persisting. The write-only password may be replaced, cleared, or kept for the same connection and username.",
         tag: "integrations",
         auth: "authenticated",
         permission: "integrations.configure",

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Field, Input, Select } from "../../../design/ui.js";
 import { t } from "../../../i18n/index.js";
 import { EntryPickerDialog, MediaPickerDialog } from "../fields/pickers.js";
+import { EntryReferenceLabel, MediaReferenceLabel } from "./reference-labels.js";
 
 // [wire type, catalog key] — labels resolve through t() at render time.
 const ACTION_TYPES: readonly (readonly [string, string])[] = [
@@ -58,12 +59,17 @@ export function ActionEditor(props: {
       </Field>
       {type === "internal_entry" ? (
         <div className="pcms-ref">
-          <span className="pcms-picker-row__meta">
-            {typeof props.value.entry_id === "string"
-              ? props.value.entry_id
-              : t("blocks.action_entry_none")}
-          </span>
-          <button type="button" className="pcms-chip__label" onClick={() => setPicker("entry")}>
+          {typeof props.value.entry_id === "string" && props.value.entry_id !== "" ? (
+            <EntryReferenceLabel id={props.value.entry_id} key={props.value.entry_id} />
+          ) : (
+            <span className="pcms-field__hint">{t("blocks.action_entry_none")}</span>
+          )}
+          <button
+            type="button"
+            className="pcms-chip__label"
+            disabled={props.disabled}
+            onClick={() => setPicker("entry")}
+          >
             {t("blocks.action_pick_entry")}
           </button>
         </div>
@@ -86,12 +92,17 @@ export function ActionEditor(props: {
       {type === "email" ? text("email", t("blocks.action_email")) : null}
       {type === "media_download" ? (
         <div className="pcms-ref">
-          <span className="pcms-picker-row__meta">
-            {typeof props.value.media_asset_id === "string"
-              ? props.value.media_asset_id
-              : t("blocks.action_file_none")}
-          </span>
-          <button type="button" className="pcms-chip__label" onClick={() => setPicker("media")}>
+          {typeof props.value.media_asset_id === "string" && props.value.media_asset_id !== "" ? (
+            <MediaReferenceLabel id={props.value.media_asset_id} key={props.value.media_asset_id} />
+          ) : (
+            <span className="pcms-field__hint">{t("blocks.action_file_none")}</span>
+          )}
+          <button
+            type="button"
+            className="pcms-chip__label"
+            disabled={props.disabled}
+            onClick={() => setPicker("media")}
+          >
             {t("blocks.action_pick_file")}
           </button>
         </div>

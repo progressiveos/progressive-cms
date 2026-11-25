@@ -16,6 +16,12 @@ The public endpoint is `POST /api/v1/public/forms/<form-id>/submit`, with a JSON
 
 Use synthetic requests and have an authorized operator verify delivery. Public submission success is separate from provider delivery; an agent must not obtain lead-read/export scope just to demonstrate a form. Consent wording is an example for configuration, not a legal assessment.
 
+## Configure inquiry delivery in Admin
+
+Under **Integrations → Connections**, configure delivery for a connection to create a disabled rule for new inquiries. You can narrow the rule by source (form or quiz), a specific form definition when `forms.read_definition` is available, and classification. Choose the connector action and, for email notifications, set the destination. The full inquiry-notification action is offered only to an actor with `leads.read`; connection or form configuration does not grant access to stored submissions.
+
+Enable the rule only after reviewing its destination. **Check end-to-end delivery** asks an operator to submit a matching test inquiry on the site, then refresh the results. Active rules send matching test submissions to their configured real recipients, so use synthetic values and warn those recipients first. A successful public form submission alone does not prove downstream delivery.
+
 ## Retention and addressed actions
 
 `settings.retention.mode` is retain/anonymize/delete. Retain deliberately keeps data indefinitely, even with after_days; selected anonymize/delete policies run for ACTIVE and ARCHIVED definitions via the Worker sweep. Verify its execution; this is not recipient/export/backup erasure.

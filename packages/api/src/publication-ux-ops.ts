@@ -3,6 +3,8 @@
 // revision machinery stays authoritative — these read-only ops aggregate the
 // same tables into the two questions a normal editor actually asks:
 // "what is waiting for publication" and "what was published, by whom, when".
+import { localizedRoutePath } from "@pcms/routing";
+import { adminEntryRouteJoins } from "./admin-entry-address.js";
 import type { ApplicationServices, OperationContext } from "./context.js";
 import { requirePermission } from "./context.js";
 
@@ -21,6 +23,7 @@ interface PendingRow extends Record<string, unknown> {
   readonly actor_name: string | null;
   readonly generation: number | null;
   readonly route_path: string | null;
+  readonly route_locale: string | null;
   readonly scheduled_at: Date | null;
 }
 
@@ -82,6 +85,7 @@ export async function listPendingPublicationsOp(
      SELECT e.id AS entry_id, e.content_type_id,
             latest.payload->'fields'->>'title' AS title,
             latest.revision_id, latest.state AS revision_state,
+            latest.edit_generation,
             latest.created_at AS changed_at,
             latest.created_by_type AS changed_by_type,
             latest.created_by AS changed_by,
@@ -89,9 +93,12 @@ export async function listPendingPublicationsOp(
             pub.current_revision_id AS published_revision_id,
             pub.generation,
             latest.payload_hash AS payload_hash,
-            rt.path AS route_path,
+            CASE WHEN site.home_entry_id = e.id THEN '/' ELSE rt.path END AS route_path,
+            rt.locale AS route_locale,
             sched.next_publish_at AS scheduled_at
      FROM entries e
+     LEFT JOIN sites site ON site.key = $2
+     ${adminEntryRouteJoins}
      JOIN latest ON latest.entity_id = e.id
      LEFT JOIN pub ON pub.entity_id = e.id
      LEFT JOIN pubrev ON pubrev.id = pub.current_revision_id
@@ -99,12 +106,6 @@ export async function listPendingPublicationsOp(
        ON latest.created_by_type = 'human' AND u.id::text = latest.created_by
      LEFT JOIN service_accounts sa
        ON latest.created_by_type = 'service_account' AND sa.id::text = latest.created_by
-     LEFT JOIN LATERAL (
-       SELECT path FROM routes
-       WHERE target_type = 'entry' AND target_id = e.id::text
-         AND retired_at IS NULL AND is_canonical
-       ORDER BY path LIMIT 1
-     ) rt ON true
      LEFT JOIN LATERAL (
        SELECT MIN(i.publish_at) AS next_publish_at
        FROM publication_plan_items i
@@ -120,7 +121,7 @@ export async function listPendingPublicationsOp(
                 AND latest.payload_hash IS DISTINCT FROM pubrev.payload_hash))
      ORDER BY latest.created_at DESC
      LIMIT $1`,
-    [limit],
+    [limit, app.defaultSiteKey],
   );
   return {
     items: result.rows.map((row) => ({
@@ -143,7 +144,10 @@ export async function listPendingPublicationsOp(
       edit_generation: row.edit_generation,
       changed_at: row.changed_at.toISOString(),
       changed_by: row.actor_name ?? row.changed_by,
-      route_path: row.route_path,
+      route_path:
+        row.route_path === null
+          ? null
+          : localizedRoutePath({ path: row.route_path, locale: row.route_locale ?? "x-default" }),
       published: row.published_revision_id !== null,
       scheduled_at: row.scheduled_at === null ? null : row.scheduled_at.toISOString(),
       // Live CAS baseline for POST /publications/publish (0 = never

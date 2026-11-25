@@ -12,6 +12,7 @@ import type {
 } from "@pcms/integrations";
 import {
   clearInstanceRuntimeSecret,
+  LEAD_EMAIL_ACTION,
   listInstanceRuntimeSecretKeys,
   RuntimeSecretError,
   setInstanceRuntimeSecret,
@@ -272,6 +273,9 @@ export async function createIntegrationBinding(
   input: Parameters<ApplicationServices["integrations"]["bindings"]["create"]>[0],
 ) {
   requirePermission(app, ctx, "integrations.configure");
+  if (input.actions?.some((action) => action.actionType === LEAD_EMAIL_ACTION)) {
+    requirePermission(app, ctx, "leads.read");
+  }
   const binding = await app.integrations.bindings.create(input);
   await recordSecurityEvent(app.pool, null, {
     type: "INTEGRATION_CONFIGURED",
@@ -292,7 +296,15 @@ export async function updateIntegrationBinding(
   },
 ) {
   requirePermission(app, ctx, "integrations.configure");
-  const binding = await app.integrations.bindings.update(input.binding_id, input.patch);
+  const binding = await app.integrations.bindings.update(
+    input.binding_id,
+    input.patch,
+    (actions) => {
+      if (actions.some((action) => action.actionType === LEAD_EMAIL_ACTION)) {
+        requirePermission(app, ctx, "leads.read");
+      }
+    },
+  );
   await recordSecurityEvent(app.pool, null, {
     type: "INTEGRATION_CONFIGURED",
     ...auditBase(ctx),
@@ -306,7 +318,12 @@ export async function updateIntegrationBinding(
 export async function listIntegrationDeliveries(
   app: ApplicationServices,
   ctx: OperationContext,
-  input: { readonly status?: string; readonly limit?: number } = {},
+  input: {
+    readonly status?: string;
+    readonly limit?: number;
+    readonly instance_id?: string;
+    readonly binding_id?: string;
+  } = {},
 ) {
   requirePermission(app, ctx, "integrations.deliveries.read");
   const validStatuses = [
@@ -326,6 +343,8 @@ export async function listIntegrationDeliveries(
   const items = await app.integrations.deliveries.list({
     ...(status === undefined ? {} : { status }),
     ...(input.limit === undefined ? {} : { limit: input.limit }),
+    ...(input.instance_id === undefined ? {} : { instanceId: input.instance_id }),
+    ...(input.binding_id === undefined ? {} : { bindingId: input.binding_id }),
   });
   return { items: items.map(deliveryWire) };
 }

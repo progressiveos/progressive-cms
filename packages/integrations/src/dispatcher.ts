@@ -21,6 +21,7 @@ import {
 } from "./conditions.js";
 import { type ConnectorRegistry, connectorAction, validateConnectorPayload } from "./connectors.js";
 import type { DeliveryService, IntegrationDelivery } from "./deliveries.js";
+import { LEAD_EMAIL_ACTION } from "./email.js";
 import { IntegrationError } from "./errors.js";
 import {
   type IntegrationInstance,
@@ -150,6 +151,26 @@ export function createIntegrationDispatcher(deps: {
           retryable: false,
         });
         return;
+      }
+      if (delivery.actionType === LEAD_EMAIL_ACTION) {
+        const currentAction = binding?.actions[delivery.actionIndex];
+        const recipient = currentAction?.payloadMapping["to"];
+        if (
+          binding?.enabled !== true ||
+          !instance.enabled ||
+          currentAction?.instanceId !== instance.id ||
+          currentAction?.actionType !== LEAD_EMAIL_ACTION ||
+          recipient === undefined ||
+          !("$literal" in recipient) ||
+          recipient.$literal !== readPath(delivery.payload, "to")
+        ) {
+          await fail({
+            code: "INTEGRATION_BINDING_CHANGED",
+            message: "The approved lead email destination is no longer active.",
+            retryable: false,
+          });
+          return;
+        }
       }
       const payloadIssues = validateConnectorPayload(
         action.payloadSchema,

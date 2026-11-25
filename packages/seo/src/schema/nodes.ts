@@ -155,7 +155,7 @@ export function buildArticleNode(facts: ArticleFacts): JsonLdNode {
     ...(facts.author != null
       ? {
           author: {
-            "@type": "Person",
+            "@type": facts.author.type ?? "Person",
             name: facts.author.name,
             ...(facts.author.url != null
               ? { url: assertAbsoluteUrl(facts.author.url, "author.url", facts.id) }

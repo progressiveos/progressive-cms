@@ -55,18 +55,22 @@ let entryTitlesCache: {
   readonly at: number;
   readonly map: ReadonlyMap<string, string>;
 } | null = null;
+let pendingEntryTitles: Promise<ReadonlyMap<string, string>> | null = null;
 
 export async function loadEntryTitles(): Promise<ReadonlyMap<string, string>> {
   if (entryTitlesCache !== null && Date.now() - entryTitlesCache.at < 30_000) {
     return entryTitlesCache.map;
   }
-  const tree = await fetchContentTree(false);
-  const map = new Map<string, string>();
-  for (const item of tree.items) {
-    map.set(item.entry_id, item.title ?? item.entry_id);
-  }
-  entryTitlesCache = { at: Date.now(), map };
-  return map;
+  pendingEntryTitles ??= fetchContentTree(false)
+    .then((tree) => {
+      const map = new Map(tree.items.map((item) => [item.entry_id, item.title ?? item.entry_id]));
+      entryTitlesCache = { at: Date.now(), map };
+      return map;
+    })
+    .finally(() => {
+      pendingEntryTitles = null;
+    });
+  return pendingEntryTitles;
 }
 
 type MediaKindFilter = "all" | "image" | "video" | "audio" | "document";

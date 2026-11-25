@@ -184,6 +184,8 @@ export function ContentScreen() {
           key={selected.entry_id}
           entryId={selected.entry_id}
           contentTypeKey={selected.content_type}
+          routePath={selected.archived_at === null ? selected.route_path : null}
+          isHome={selected.is_home}
           onChanged={reload}
           {...(items === null ? {} : { location: ancestorChain(items, selected.entry_id) })}
           onOpenLocation={(entryId) => navigate(`/content/${entryId}`)}
@@ -214,7 +216,8 @@ export function ContentScreen() {
           </>
         }
       >
-        <Field label={t("create_entry_type")} required>
+        <p className="pcms-text-muted">{t("editor_create_draft_help")}</p>
+        <Field label={t("create_entry_type")} hint={t("editor_create_type_help")} required>
           <Select value={newType} onChange={(event) => setNewType(event.target.value)}>
             {types.map((type) => (
               <option key={type.key} value={type.key}>

@@ -118,6 +118,40 @@ interface HqInboundResponse {
   readonly detail?: unknown;
 }
 
+const HQ_VALIDATION_FIELDS = new Set([
+  "schema_version",
+  "event_type",
+  "occurred_at",
+  "data",
+  "data.organization_name",
+  "data.person_name",
+  "data.email",
+  "data.phone",
+  "data.initial_message",
+  "data.detected_need",
+  "data.acquisition_source",
+  "data.source_reference",
+  "data.attribution",
+]);
+
+function hqValidationError(body: string): string {
+  try {
+    const validation = (
+      JSON.parse(body) as { validation_error?: { field?: unknown; code?: unknown } } | null
+    )?.validation_error;
+    if (
+      validation?.code === "invalid_field" &&
+      typeof validation.field === "string" &&
+      HQ_VALIDATION_FIELDS.has(validation.field)
+    ) {
+      return `HQ rejected field ${validation.field}`;
+    }
+  } catch {
+    // Older HQ versions and intermediaries may omit the diagnostic.
+  }
+  return "HQ rejected the intake request (HTTP 422)";
+}
+
 function detailSlice(detail: unknown): string {
   const text = typeof detail === "string" ? detail : JSON.stringify(detail ?? null);
   return (text ?? "null").slice(0, 200);
@@ -223,7 +257,7 @@ export function createProgressiveHqConnectorRuntime(http: OutboundHttp): Connect
       return actionFailed({
         retryable: false,
         providerErrorCode: "HQ_CONTACT_FORMAT_INVALID",
-        errorMessage: `projected email does not look like an address: "${email.slice(0, 64)}"`,
+        errorMessage: "Invalid contact format for data.email",
       });
     }
     const phone = text(projection["phone"]);
@@ -231,7 +265,7 @@ export function createProgressiveHqConnectorRuntime(http: OutboundHttp): Connect
       return actionFailed({
         retryable: false,
         providerErrorCode: "HQ_CONTACT_FORMAT_INVALID",
-        errorMessage: `projected phone does not look like a number: "${phone.slice(0, 64)}"`,
+        errorMessage: "Invalid contact format for data.phone",
       });
     }
     // Body format pinned per delivery (MKT-010 review): revision 1 = legacy
@@ -283,6 +317,14 @@ export function createProgressiveHqConnectorRuntime(http: OutboundHttp): Connect
           });
         }
         return actionSucceeded(intakeId);
+      }
+      if (response.status === 422) {
+        return actionFailed({
+          retryable: false,
+          providerErrorCode: "HQ_HTTP_422",
+          errorMessage: hqValidationError(response.body),
+          httpStatus: response.status,
+        });
       }
       const retryable = response.status === 429 || response.status >= 500;
       let detail = `hq http ${response.status}`;

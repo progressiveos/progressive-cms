@@ -186,7 +186,9 @@ export function makeCollectionsRoutes(): ApiRoute[] {
             href: localizedRoutePath({ locale: row.route_locale, path: row.route_path }),
             title: typeof fields.title === "string" ? fields.title : row.entry_id,
             teaser: cardTeaser(fields),
-            date: row.published_at,
+            date: row.public_date,
+            published_at: row.public_date,
+            modified_at: row.modified_at,
             tags,
             // Media REFERENCE only: the route stays derivative-free and
             // read-only; themes resolve the actual image model through the

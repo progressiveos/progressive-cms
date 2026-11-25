@@ -2,7 +2,7 @@
 // Normalized, typed facts flow in from Site Identity / Content / Routing /
 // Media through composition. The registry turns facts into JSON-LD nodes —
 // arbitrary user JSON is never rendered (spec §70).
-import type { SeoMediaRef } from "../document.js";
+import type { SeoAuthor, SeoMediaRef } from "../document.js";
 
 export interface PostalAddressFacts {
   readonly street_address?: string | null;
@@ -49,10 +49,9 @@ export interface LocalBusinessFacts {
   readonly image?: SeoMediaRef | null;
 }
 
-/** Author is Person only when explicitly named (spec §37) — never invented. */
-export interface ArticleAuthorFacts {
-  readonly name: string;
-  readonly url?: string | null;
+/** Older facts with an explicit name and no type represented a Person. */
+export interface ArticleAuthorFacts extends Omit<SeoAuthor, "type"> {
+  readonly type?: SeoAuthor["type"];
 }
 
 export interface ArticlePublisherFacts {

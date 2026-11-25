@@ -60,6 +60,8 @@ export interface ContentTreeItemWire {
   readonly has_working: boolean;
   readonly working_revision_id: string | null;
   readonly has_publication: boolean;
+  readonly is_home: boolean;
+  readonly route_path: string | null;
 }
 
 export function fetchContentTypes(): Promise<{ items: readonly ContentTypeSummary[] }> {

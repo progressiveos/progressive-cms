@@ -65,16 +65,25 @@ After a clean target validation, apply only when the requested content mutation 
 
 ## Publish explicitly
 
-Read `GET /publications/entry/<entry-id>` for the actual generation. Direct `POST /publications/publish` requires an **existing live route**, even for a never-published identity. Without it, Core rejects with `PUBLICATION_ROUTE_MISSING`; first publication must coordinate the route in a ChangeSet.
+Read `GET /publications/entry/<entry-id>` for the actual publication generation. For a single entry, `POST /publications/publish` can publish to an existing route or assign a first public address in the same operation. `expected_generation` is the publication pointer's CAS value; `on_site.expected_edit_generation` is the separate WORKING revision CAS value.
 
-For an existing live route:
+Publish to an existing route:
 
 ```http
 POST /api/v1/publications/publish
 {"entity_type":"entry","entity_id":"<entry-id>","target_revision_id":"<sealed-revision-id>","expected_generation":0}
 ```
 
-Replace zero with the observed publication generation (zero only if never published). For a new route, create a container with `POST /changesets`, body `{"title":"Publish approved page"}`. Add the sealed candidate through `POST /changesets/<id>/items`:
+Replace zero with the observed publication generation (zero only if never published). To publish a WORKING revision at its first address, pass the address and the revision's observed edit generation:
+
+```http
+POST /api/v1/publications/publish
+{"entity_type":"entry","entity_id":"<entry-id>","target_revision_id":"<working-revision-id>","expected_generation":0,"on_site":{"path":"/approved-path/","expected_edit_generation":7}}
+```
+
+Core checks the route against the active site's locale and existing/historical routes, validates `publication.publish` and the additional navigation/revision permissions as needed, then creates the route, seals the exact WORKING generation and publishes in one transaction. A path is only needed when the entry has no active public route; do not use `on_site.path` to change an existing canonical address. Read the current route and publication generation before retrying any conflict. Admin suggests an address and offers this flow for a first publication.
+
+For a coordinated multi-entry release, use a ChangeSet. Create a container with `POST /changesets`, body `{"title":"Publish approved pages"}`. Add each sealed candidate through `POST /changesets/<id>/items`:
 
 ```json
 {"entity_type":"entry","entity_id":"<entry-id>","intent":"PUBLISH","target_revision_id":"<sealed-revision-id>","expected_generation":0,"route_operation":{"kind":"set","site_id":"<actual-site-id>","path":"/approved-path/"}}

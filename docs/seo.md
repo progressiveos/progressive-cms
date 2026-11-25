@@ -30,6 +30,12 @@ Core selects/generates `og-v1` (1200×630 JPEG) at semantic assignment/preview/v
 
 Use `GET /api/v1/discovery/seo/preview` and `/discovery/seo/structured-data` with `?entry_id=<entry-id>`, then validate with `GET /api/v1/discovery/seo/validate?entry_id=<entry-id>` (seo.validate permission). Inspect real public HTML after publication: one title/description/canonical, `og:image`, `twitter:image`, robots and appropriate JSON-LD. Confirm `/robots.txt` and `/sitemap.xml` against the published canonical routes. Themes cannot replace protected Core head metadata.
 
+## Article authorship and dates
+
+An entry's SEO document may name an explicit article author as `{ "type": "Person" | "Organization", "name": "…", "url": "https://…" }`. Core includes it in Article structured data only when supplied; it does not infer an author from the editor account. The author URL, when present, must be absolute HTTP(S) and contain no credentials.
+
+For published dates, a valid editorial `fields.published_at` date or datetime takes precedence; otherwise Core uses the first publication time for that entry and locale. A later content-changing publication can provide `dateModified`; a re-publication without a later modification does not invent a new modified date. Sitemap `lastmod` follows the published-content modification time. See [Collections](collections.md) for feed date fields and ordering.
+
 ## Markdown representation and discovery
 
 Published pages and eligible public extension views can also respond to `Accept: text/markdown` or an explicit `.md` URL. The explicit Markdown URL is noindex and points back to the HTML canonical; negotiated Markdown keeps the HTML page's effective robots and canonical policy. This does not make the canonical HTML page noindex. `GET /llms.txt` is a bounded inventory of public sitemap candidates whose Markdown output can be proven; it may omit a page or extension view that still renders directly. See [Markdown representations](markdown.md) for negotiation, headers, availability controls and the discovery limits.

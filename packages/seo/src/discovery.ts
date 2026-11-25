@@ -224,6 +224,8 @@ const FIELD_DESCRIPTIONS: Readonly<Record<string, string>> = {
   social_description: "explicit social description override",
   social_image: "media asset reference with optional version pin",
   structured_data_type_hint: "article family hint for the structured-data registry",
+  author:
+    'explicit article author: { type: "Person" | "Organization", name, url?: absolute HTTP(S) URL }',
 };
 
 export function createSeoDiscovery(deps: SeoDiscoveryDeps): SeoDiscovery {
@@ -255,7 +257,11 @@ export function createSeoDiscovery(deps: SeoDiscoveryDeps): SeoDiscovery {
         fields: [...SEO_DOCUMENT_KEYS].map((name) => ({
           name,
           type:
-            name === "robots_policy" ? "object" : name === "social_image" ? "media_ref" : "string",
+            name === "robots_policy" || name === "author"
+              ? "object"
+              : name === "social_image"
+                ? "media_ref"
+                : "string",
           required: false,
           description: FIELD_DESCRIPTIONS[name] ?? "",
         })),

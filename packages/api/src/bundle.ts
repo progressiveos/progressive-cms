@@ -452,6 +452,7 @@ function requireBundlePermissions(
   if ((bundle.media ?? []).length > 0) requirePermission(app, ctx, "media.write");
   if (bundle.entries.some((entry) => entry.seo !== undefined)) {
     requirePermission(app, ctx, "seo.edit");
+    app.authorization.authorizeSite(ctx.actor, app.defaultSiteKey);
   }
   if (bundle.entries.some((entry) => entry.route !== undefined)) {
     requirePermission(app, ctx, "publication.plan");

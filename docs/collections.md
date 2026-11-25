@@ -21,7 +21,7 @@ Add named bindings to `theme.json`. A binding selects content types and may set 
 }
 ```
 
-There can be at most 20 bindings; each requires 1–10 registered content type keys. `page_size` is 1–100 and defaults to 12. The tag field defaults to `tags`. `order.by` is `published_at` or `field`; a field order needs a declared integer field. The default is newest publication first, with a stable entry-id tie-break. The optional `templates` list contains theme template ids; without it, no template receives this collection scope. A typo in a template id fails theme validation.
+There can be at most 20 bindings; each requires 1–10 registered content type keys. `page_size` is 1–100 and defaults to 12. The tag field defaults to `tags`. `order.by` is `published_at` or `field`; a field order needs a declared integer field. `published_at` ordering uses the public date: a valid editorial `fields.published_at` date/datetime, falling back to the first publication time in that locale. The default is newest public date first, with a stable entry-id tie-break. The optional `templates` list contains theme template ids; without it, no template receives this collection scope. A typo in a template id fails theme validation.
 
 The binding's `section` has these meanings:
 
@@ -31,7 +31,7 @@ The binding's `section` has these meanings:
 
 Use a dedicated landing-page template when only the home page should show a feed. A binding on a generic page template appears on every page using that template.
 
-In an allowed template, `collections.latest_news` contains `items`, `total`, `page`, `page_size`, `page_count`, `tag`, `tags`, `tag_clear_url`, `prev_url`, `next_url`, `has_next` and `has_prev`. Each item includes `entry_id`, a Core-resolved `href`, `title`, `description`, `teaser`, publication `date`, `tags`, `image` and `image_alt`. The image is the configured `card` derivative when ready; otherwise it is null. Collection bindings do not select arbitrary fields; use `related_content` when a card needs declared field projections. Do not construct routes or image URLs from ids.
+In an allowed template, `collections.latest_news` contains `items`, `total`, `page`, `page_size`, `page_count`, `tag`, `tags`, `tag_clear_url`, `prev_url`, `next_url`, `has_next` and `has_prev`. Each item includes `entry_id`, a Core-resolved `href`, `title`, `description`, `teaser`, publication `date`, `published_at` (the same public date), `modified_at` (when available), `tags`, `image` and `image_alt`. The public date is the valid editorial `fields.published_at` value or, if missing/invalid, first publication time in that locale; it is returned as UTC ISO text. `modified_at` reflects a later published-content modification, not the latest re-publication timestamp. The image is the configured `card` derivative when ready; otherwise it is null. Collection bindings do not select arbitrary fields; use `related_content` when a card needs declared field projections. Do not construct routes or image URLs from ids.
 
 ```liquid
 {% for item in collections.latest_news.items %}
@@ -103,7 +103,7 @@ curl --fail-with-body \
 
 Query parameters are `page` (positive integer, default 1), `page_size` (1–100, default from the binding), `tag` (1–64 characters; `%`, `_` and `\` are rejected), `locale` (enabled locale or `default`) and `section` (stable entry id). For REST, no `section` means the whole site; with `section`, only its direct children are selected. Omit `section` intentionally for a site-wide feed. The theme binding's `self`/`subtree` setting controls template rendering, not this REST query behavior.
 
-The response includes `collection`, `total`, `page`, `page_size`, `page_count`, `tag`, `tags` (tag/count facets over the unfiltered collection), `has_next`, `has_prev` and `items`. Each REST item includes `entry_id`, resolved `href`, `title`, `teaser`, `date`, `tags` and `image_asset_id`. The REST route returns the media identity, not a derivative URL; resolve media through the normal public media contract. It never creates derivatives.
+The response includes `collection`, `total`, `page`, `page_size`, `page_count`, `tag`, `tags` (tag/count facets over the unfiltered collection), `has_next`, `has_prev` and `items`. Each REST item includes `entry_id`, resolved `href`, `title`, `teaser`, `date`, `published_at` (the public-date alias), `modified_at`, tags and `image_asset_id`. The REST route returns the media identity, not a derivative URL; resolve media through the normal public media contract. It never creates derivatives.
 
 Unknown collection keys return 404 `COLLECTION_UNKNOWN`; malformed page, page size, tag, locale or section values return 400. An invalid binding/content type is reported as a conflict rather than silently widening the feed.
 

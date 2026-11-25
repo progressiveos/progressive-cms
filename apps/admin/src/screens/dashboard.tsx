@@ -106,7 +106,7 @@ function ContentWidget() {
             label={t("overview_drafts")}
           />
           <Stat
-            value={items.filter((item) => item.has_publication).length}
+            value={items.filter((item) => item.has_publication && item.route_path !== null).length}
             label={t("overview_published")}
           />
         </>

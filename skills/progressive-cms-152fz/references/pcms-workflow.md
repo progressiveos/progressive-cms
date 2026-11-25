@@ -73,11 +73,11 @@ cms content preview --entity-id <entry-id> --revision <working-id> --allow-draft
 cms content seal --revision <working-id> --expected-generation <fresh-edit_generation> --environment <env> --yes --json
 ```
 
-Draft может переиспользовать WORKING. Перед patch прочитай `GET /revisions/<working-id>` и сохрани полный payload; после 409 перечитай/согласуй, не угадывай generation. Перед seal: `POST /revisions/<id>/validate` с `{}` и проверка именно этой preview. SEALED неизменяем; seal не публикует. Публикация при существующем live route — `POST /publications/publish` с `entity_type:"entry"`, `entity_id`, `target_revision_id`, **фактическим publication expected_generation** из чтения. Это другая generation. Выполняй только разрешённую публичную мутацию, затем проверь реальный URL/HTML. Preview URL не раскрывай.
+Draft может переиспользовать WORKING. Перед patch прочитай `GET /revisions/<working-id>` и сохрани полный payload; после 409 перечитай/согласуй, не угадывай generation. Перед seal: `POST /revisions/<id>/validate` с `{}` и проверка именно этой preview. SEALED неизменяем; seal не публикует. Для записи с live route используй `POST /publications/publish` с `entity_type:"entry"`, `entity_id`, `target_revision_id` и **фактическим publication expected_generation**. Это другая generation. Если live route ещё нет, одиночную публикацию можно выполнить тем же endpoint с `on_site: {path, expected_edit_generation}`: передай согласованный адрес и generation WORKING revision; Core создаёт маршрут, seal-ит эту generation и публикует атомарно. Для нескольких записей применяй ChangeSet. Выполняй только разрешённую публичную мутацию, затем проверь реальный URL/HTML. Preview URL не раскрывай.
 
 ### Если утверждённый документ ещё не имеет страницы/маршрута
 
-Создай entry через `POST /entries` по обнаруженной схеме и подходящему шаблону, используя только утверждённый текст. Сохрани entry/revision ids, проверь/preview/seal. Direct publish без live route вернёт `PUBLICATION_ROUTE_MISSING`: нужна ChangeSet с route operation. `POST /changesets` с `{ "title": "Publish approved page" }`, затем в возвращённый id `POST /changesets/<id>/items`:
+Создай entry через `POST /entries` по обнаруженной схеме и подходящему шаблону, используя только утверждённый текст. Сохрани entry/revision ids и проверь exact preview. Для одной страницы передай согласованный путь и edit generation в `on_site` публикации. Для нескольких страниц создай `POST /changesets` с `{ "title": "Publish approved pages" }`, затем в возвращённый id `POST /changesets/<id>/items`:
 
 ```json
 {

@@ -50,7 +50,7 @@ Status meanings: 400 malformed input; 401 missing/invalid authentication; 403 in
 | Connect an agent | Bootstrap → effective actor/capabilities → schema/theme discovery. Learn the actual target before writing. | [Agent workflow](agent-workflow.md) |
 | Model editable content | Discover Content Types and block/field types → validate definitions → apply additive changes when authorized → honor `restart_required`. Select `bodyPolicy` from the real type. | [Content model](content-model.md), [content contract](content-contract.md) |
 | Create a page | Create entry/draft → edit WORKING revision with generation CAS → validate → preview → seal. A sealed revision is immutable and is not automatically public. | [First Site](first-site.md), [publishing](publishing.md) |
-| Publish a new URL | Changeset containing the revision and route operation → preflight → apply. Direct publish rejects an entry without a live route with `PUBLICATION_ROUTE_MISSING`. | [Publishing](publishing.md) |
+| Publish a new URL | For one entry, `POST /publications/publish` can use `on_site` to assign an address, seal its WORKING revision and publish atomically; ChangeSets remain the coordinated multi-entry path. | [Publishing](publishing.md) |
 | Change a URL | Inspect current route/history → change canonical route deliberately → inspect resulting redirect. Availability checks do not reserve a path. | [Navigation](navigation.md) |
 | Addressed data action | Owner-selected preview → exact reviewed block/unblock/rectify/erase with token/request identity → receipt → recipient followup or owner exception. privacy.manage, instance Forms scope; not automatic subject discovery or remote/backup deletion. | [Personal-data tools](personal-data-tools.md) |
 | Install or update a theme | Validate package → install/activate when authorized; use active-update for a newer package of the same id. Active-update preserves settings and their generation; confirmed revisions are retained with journaled recovery and generation-guarded rollback. Re-read active/history after an ambiguous response. Persistent activation takes precedence during rendering; configuration is not proof of the currently served theme. | [Themes](themes.md) |
@@ -1015,7 +1015,9 @@ const items = feed.items.map((row2) => {
     href: localizedRoutePath({ locale: row2.route_locale, path: row2.route_path }),
     title: typeof fields2.title === "string" ? fields2.title : row2.entry_id,
     teaser: cardTeaser(fields2),
-    date: row2.published_at,
+    date: row2.public_date,
+    published_at: row2.public_date,
+    modified_at: row2.modified_at,
     tags: tags2,
     // Media REFERENCE only: the route stays derivative-free and
     // read-only; themes resolve the actual image model through the
@@ -9495,8 +9497,8 @@ Configure connectors, notifications and delivery reliability; secret slots are w
 | `PUT /api/v1/integrations/instances/{instanceId}/secrets/{key}` | [set_instance_secret](#set_instance_secret) | Store an Admin-managed runtime secret VALUE for a connector requirement (write-only, encrypted at rest, never returned). Requires integrations.secrets.manage. |
 | `POST /api/v1/integrations/instances/{instanceId}/test` | [test_instance](#test_instance) | Privileged safe connection probe (audited) |
 | `GET /api/v1/mail/settings` | [get_mail_settings](#get_mail_settings) | Admin-managed SMTP settings, sanitized (never returns the password — only whether one is stored). |
-| `PUT /api/v1/mail/settings` | [update_mail_settings](#update_mail_settings) | Save Admin-managed SMTP settings. Enabling verifies the connection before persisting; the password is write-only (string stores encrypted, null clears, absent keeps). |
-| `POST /api/v1/mail/test` | [test_mail_transport](#test_mail_transport) | Probe the mail transport. Without overrides probes the configured transport (with `to`, one test message is delivered); with host/port/mode/username/password probes the values as typed (unsaved settings), falling back to the stored password when none is typed. Never returns or logs credentials. |
+| `PUT /api/v1/mail/settings` | [update_mail_settings](#update_mail_settings) | Save Admin-managed SMTP settings. Enabling verifies the connection before persisting. The write-only password may be replaced, cleared, or kept for the same connection and username. |
+| `POST /api/v1/mail/test` | [test_mail_transport](#test_mail_transport) | Probe the configured transport (with `to`, send one test message), or probe unsaved connection settings. A stored password is reused only for the same SMTP connection and username. |
 | `GET /api/v1/notifications/settings` | [get_notification_settings](#get_notification_settings) | Notification routing: per-category recipient users, per-form overrides, site wordmark — plus candidate users and forms for the picker |
 | `PUT /api/v1/notifications/settings` | [update_notification_settings](#update_notification_settings) | Save notification routing (recipients must be existing ACTIVE site users) |
 | `GET /api/v1/notifications/subscriptions` | [get_notification_subscriptions](#get_notification_subscriptions) | The signed-in user's notification subscriptions (defaults: all enabled, immediate) |
@@ -9737,10 +9739,7 @@ JSON body schema:
       }
     }
   },
-  "required": [
-    "event_type",
-    "actions"
-  ]
+  "required": []
 }
 ```
 
@@ -9868,6 +9867,14 @@ Query schema:
     "limit": {
       "type": "string",
       "pattern": "^[0-9]+$"
+    },
+    "instance_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+    },
+    "binding_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
     }
   }
 }
@@ -9885,7 +9892,9 @@ return handle(
   ctx,
   (a, c) => listIntegrationDeliveries(a, c, {
     ...typeof query["status"] === "string" ? { status: query["status"] } : {},
-    ...typeof query["limit"] === "string" ? { limit: Number(query["limit"]) } : {}
+    ...typeof query["limit"] === "string" ? { limit: Number(query["limit"]) } : {},
+    ...typeof query["instance_id"] === "string" ? { instance_id: query["instance_id"] } : {},
+    ...typeof query["binding_id"] === "string" ? { binding_id: query["binding_id"] } : {}
   })
 );
 ```
@@ -10606,7 +10615,7 @@ return { status: 200, body: await getMailSettingsOp(app, ctx) };
 
 ### PUT /api/v1/mail/settings
 
-**update_mail_settings** — Save Admin-managed SMTP settings. Enabling verifies the connection before persisting; the password is write-only (string stores encrypted, null clears, absent keeps).
+**update_mail_settings** — Save Admin-managed SMTP settings. Enabling verifies the connection before persisting. The write-only password may be replaced, cleared, or kept for the same connection and username.
 
 | Contract | Value |
 |---|---|
@@ -10696,7 +10705,7 @@ return {
 
 ### POST /api/v1/mail/test
 
-**test_mail_transport** — Probe the mail transport. Without overrides probes the configured transport (with `to`, one test message is delivered); with host/port/mode/username/password probes the values as typed (unsaved settings), falling back to the stored password when none is typed. Never returns or logs credentials.
+**test_mail_transport** — Probe the configured transport (with `to`, send one test message), or probe unsaved connection settings. A stored password is reused only for the same SMTP connection and username.
 
 | Contract | Value |
 |---|---|
@@ -10743,7 +10752,10 @@ JSON body schema:
       "maxLength": 320
     },
     "password": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "minLength": 1,
       "maxLength": 1024
     }
@@ -10760,8 +10772,8 @@ const override = {
   ...typeof body.host === "string" && body.host.length > 0 ? { host: body.host } : {},
   ...typeof body.port === "number" ? { port: body.port } : {},
   ...body.mode === "smtps" || body.mode === "starttls" || body.mode === "plain" ? { mode: body.mode } : {},
-  ...typeof body.username === "string" && body.username.length > 0 ? { username: body.username } : {},
-  ...typeof body.password === "string" && body.password.length > 0 ? { password: body.password } : {}
+  ...typeof body.username === "string" ? { username: body.username } : {},
+  ...body.password === null || typeof body.password === "string" && body.password.length > 0 ? { password: body.password } : {}
 };
 return {
   status: 200,
@@ -15310,7 +15322,7 @@ Coordinate sealed revisions, routes, changesets, plans and public visibility.
 | `GET /api/v1/publication/history` | [list_publication_history](#list_publication_history) | Human publication history (named operations, actors, results) |
 | `GET /api/v1/publication/pending` | [list_pending_publications](#list_pending_publications) | Entries with unpublished work (human pending-publication view) |
 | `GET /api/v1/publications/{entityType}/{entityId}` | [get_publication](#get_publication) | Current publication pointer for an entity |
-| `POST /api/v1/publications/publish` | [publish_revision](#publish_revision) | Direct single-entity publish with generation CAS. Entries WITHOUT a live public route are rejected (409 PUBLICATION_ROUTE_MISSING) — first publish goes through a changeset with a route_operation. |
+| `POST /api/v1/publications/publish` | [publish_revision](#publish_revision) | Publish with generation CAS. on_site requires a public address and can atomically assign it and seal the draft. |
 | `POST /api/v1/publications/rollback` | [rollback_publication](#rollback_publication) | Point the pointer at a previous sealed revision |
 | `POST /api/v1/publications/unpublish` | [unpublish_publication](#unpublish_publication) | Remove public visibility (history preserved) |
 | `GET /api/v1/revisions/{fromId}/diff/{toId}` | [diff_revisions](#diff_revisions) | Semantic diff between two revisions |
@@ -16387,7 +16399,7 @@ return {
 
 ### POST /api/v1/publications/publish
 
-**publish_revision** — Direct single-entity publish with generation CAS. Entries WITHOUT a live public route are rejected (409 PUBLICATION_ROUTE_MISSING) — first publish goes through a changeset with a route_operation.
+**publish_revision** — Publish with generation CAS. on_site requires a public address and can atomically assign it and seal the draft.
 
 | Contract | Value |
 |---|---|
@@ -16439,6 +16451,21 @@ JSON body schema:
     "reason": {
       "type": "string",
       "maxLength": 500
+    },
+    "on_site": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "expected_edit_generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
     }
   }
 }

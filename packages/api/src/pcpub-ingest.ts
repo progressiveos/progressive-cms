@@ -339,6 +339,7 @@ export async function receivePcpub(
   // (fail-secure: no quarantine/ledger writes without it). The worker path
   // (processPcpubIngest) is a server context and never calls this.
   requirePermission(app, ctx, "content.create");
+  app.authorization.authorizeSite(ctx.actor, app.defaultSiteKey);
   const limits = pcpubLimitsFrom(app);
   if (bytes.length === 0) {
     throw new ApiError("PCPUB_ARCHIVE_UNREADABLE", "empty request body", { status: 400 });

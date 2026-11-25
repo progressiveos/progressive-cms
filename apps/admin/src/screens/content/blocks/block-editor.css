@@ -1,0 +1,217 @@
+.pcms-block-editor {
+  gap: var(--pcms-admin-space-3);
+  min-width: 0;
+}
+
+.pcms-block-editor__toolbar,
+.pcms-block-editor__undo,
+.pcms-block-card__header,
+.pcms-block-card__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pcms-admin-space-2);
+}
+
+.pcms-block-editor__toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--pcms-admin-space-2);
+  background: var(--pcms-admin-bg-surface);
+  border: 1px solid var(--pcms-admin-border);
+  border-radius: var(--pcms-admin-radius-md);
+}
+
+.pcms-block-editor__undo {
+  font-size: var(--pcms-admin-text-sm);
+}
+
+.pcms-block-editor .pcms-block-card {
+  min-width: 0;
+  background: var(--pcms-admin-bg-surface);
+  border: 1px solid var(--pcms-admin-border-strong);
+  border-radius: var(--pcms-admin-radius-md);
+}
+
+.pcms-block-editor .pcms-block-card[data-active="true"] {
+  border-color: var(--pcms-admin-action-primary);
+  box-shadow: inset 3px 0 var(--pcms-admin-action-primary);
+}
+
+.pcms-block-card__header {
+  justify-content: space-between;
+  padding: var(--pcms-admin-space-3);
+}
+
+.pcms-block-card__heading {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.pcms-block-card__heading h3 {
+  margin: 0;
+  font: inherit;
+}
+
+.pcms-block-card__toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pcms-admin-space-1);
+  width: 100%;
+  padding: 0;
+  min-block-size: 2rem;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--pcms-admin-radius-xs);
+  text-align: start;
+  scroll-margin-block-start: 6rem;
+}
+
+.pcms-block-card__toggle-line {
+  display: flex;
+  align-items: center;
+  gap: var(--pcms-admin-space-2);
+}
+
+.pcms-block-card__toggle:hover .pcms-block-card__title,
+.pcms-block-card__toggle[aria-expanded="false"] .pcms-block-card__title {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.pcms-block-card__toggle:focus-visible {
+  outline: 2px solid var(--pcms-admin-focus);
+  outline-offset: 2px;
+}
+
+.pcms-block-card__number {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.7rem;
+  min-block-size: 1.7rem;
+  padding-inline: var(--pcms-admin-space-1);
+  background: var(--pcms-admin-bg-subtle);
+  border-radius: var(--pcms-admin-radius-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.pcms-block-card[data-active="true"] .pcms-block-card__number {
+  background: var(--pcms-admin-accent-soft);
+}
+
+.pcms-block-card__summary,
+.pcms-block-card__details {
+  font-size: var(--pcms-admin-text-sm);
+  color: var(--pcms-admin-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.pcms-block-card__summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+.pcms-block-ref__media {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pcms-admin-space-2);
+}
+
+.pcms-block-ref__media,
+.pcms-block-ref__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pcms-block-ref__preview-error {
+  display: block;
+  color: var(--pcms-admin-text-secondary);
+}
+
+.pcms-block-card__controls {
+  gap: var(--pcms-admin-space-1);
+}
+
+.pcms-block-card__controls .pcms-btn {
+  min-inline-size: 2rem;
+}
+
+.pcms-block-card__body:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pcms-admin-space-3);
+  padding: var(--pcms-admin-space-3);
+  border-top: 1px solid var(--pcms-admin-border);
+}
+
+.pcms-block-palette__group + .pcms-block-palette__group {
+  margin-top: var(--pcms-admin-space-5);
+}
+
+.pcms-block-palette__group h3 {
+  margin: 0 0 var(--pcms-admin-space-2);
+  font: inherit;
+  font-weight: 700;
+}
+
+.pcms-block-palette .pcms-picker-row {
+  gap: var(--pcms-admin-space-1);
+  color: inherit;
+  border: 1px solid var(--pcms-admin-border);
+  border-radius: var(--pcms-admin-radius-sm);
+  background: var(--pcms-admin-bg-surface);
+}
+
+.pcms-block-palette .pcms-picker-row:hover,
+.pcms-block-editor__outline button[aria-current] {
+  background: var(--pcms-admin-bg-active);
+}
+
+.pcms-block-palette .pcms-picker-row__title,
+.pcms-block-editor__outline .pcms-picker-row__title {
+  font-weight: 600;
+  white-space: normal;
+}
+
+.pcms-block-palette .pcms-picker-row__meta,
+.pcms-block-editor__outline .pcms-picker-row__meta {
+  font-family: inherit;
+  overflow-wrap: anywhere;
+}
+
+.pcms-block-editor__outline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pcms-block-editor__outline button {
+  width: 100%;
+  color: inherit;
+}
+
+@media (max-width: 40rem) {
+  .pcms-block-card__header {
+    align-items: start;
+    flex-direction: column;
+  }
+
+  .pcms-block-card__heading {
+    flex: none;
+    width: 100%;
+  }
+
+  .pcms-block-card__toggle,
+  .pcms-block-card__controls .pcms-btn {
+    min-block-size: 2.5rem;
+  }
+}

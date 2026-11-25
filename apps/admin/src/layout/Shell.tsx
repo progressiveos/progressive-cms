@@ -30,6 +30,7 @@ import {
   SECTION_GROUP,
 } from "./nav.js";
 import { navigate, type RouteInfo } from "./router.js";
+import { sectionHelpFor } from "./section-help.js";
 
 export interface Crumb {
   readonly title: string;
@@ -102,25 +103,30 @@ function NavLink(props: {
   readonly compact: boolean;
 }) {
   const href = `#/${props.item.path}`;
+  const itemPath = `/${props.item.path}`;
   const current =
-    props.route.segments[0] === props.item.path ||
+    props.route.path === itemPath ||
+    props.route.path.startsWith(`${itemPath}/`) ||
     (props.item.path === "content" && props.route.path === "/");
+  const label = navTitle(props.item.titleKey);
+  const help = sectionHelpFor(itemPath);
   const link = (
     <a
       className="pcms-nav__link"
       style={accentVars(props.item.accent)}
       href={href}
       aria-current={current ? "page" : undefined}
+      aria-label={props.compact ? label : undefined}
       data-active={current ? "true" : undefined}
       data-testid={`nav-${props.item.id}`}
     >
       <Icon name={props.item.icon} className="pcms-nav__icon" />
-      <span className="pcms-nav__label">{navTitle(props.item.titleKey)}</span>
+      <span className="pcms-nav__label">{label}</span>
     </a>
   );
-  if (!props.compact) return link;
+  if (!props.compact && help === null) return link;
   return (
-    <Tooltip content={navTitle(props.item.titleKey)} placement="right">
+    <Tooltip content={help?.text ?? label} placement="right">
       {link}
     </Tooltip>
   );
@@ -437,6 +443,7 @@ export function Shell(props: {
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sectionHelpOpen, setSectionHelpOpen] = useState(false);
   const [compact, setCompact] = useState(getSidebarCompact);
   const [toggleAction, setToggleAction] = useState<MaintenanceAction>(null);
   const [toggleBusy, setToggleBusy] = useState(false);
@@ -448,6 +455,10 @@ export function Shell(props: {
   const canMaintenance = can("site.maintenance");
   const { state: maintenanceState, reload: reloadMaintenance } = useMaintenance(canMaintenance);
   const groups = useNavGroups(can);
+  const guide = sectionHelpFor(props.route.path);
+  const related = groups
+    .flatMap((group) => group.items)
+    .filter((item) => guide?.related.includes(item.path));
   const actor = auth.state.status === "authed" ? auth.state.actor : null;
 
   useEffect(() => {
@@ -550,9 +561,30 @@ export function Shell(props: {
             ))}
           </nav>
           <div className="pcms-topbar__spacer" />
-          <a className="pcms-topbar__control" href="#/search" data-testid="topbar-search">
-            <Icon name="search" />
-          </a>
+          {guide !== null ? (
+            <Tooltip content={t("section_help.open")}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="pcms-topbar__help"
+                aria-label={t("section_help.open")}
+                data-testid="section-help"
+                onClick={() => setSectionHelpOpen(true)}
+              >
+                <Icon name="help" /> <span>{t("section_help.short")}</span>
+              </Button>
+            </Tooltip>
+          ) : null}
+          <Tooltip content={t("topbar_search")}>
+            <a
+              className="pcms-topbar__control"
+              href="#/search"
+              aria-label={t("topbar_search")}
+              data-testid="topbar-search"
+            >
+              <Icon name="search" />
+            </a>
+          </Tooltip>
           <MaintenanceControl enabledPermission={canMaintenance} requestToggle={setToggleAction} />
           <LocaleControl />
           <ThemeControl />
@@ -643,6 +675,30 @@ export function Shell(props: {
         </footer>
       </div>
       <SessionsDialog open={sessionsOpen} onClose={() => setSessionsOpen(false)} />
+      {guide !== null ? (
+        <Dialog
+          open={sectionHelpOpen}
+          title={t("section_help.open")}
+          onClose={() => setSectionHelpOpen(false)}
+        >
+          <p>{guide.text}</p>
+          {/* Keep help inside the editor until navigation can flush pending drafts. */}
+          {related.length > 0 && !props.route.path.startsWith("/content/") ? (
+            <>
+              <h3>{t("section_help.related")}</h3>
+              <ul>
+                {related.map((item) => (
+                  <li key={item.id}>
+                    <a href={`#/${item.path}`} onClick={() => setSectionHelpOpen(false)}>
+                      {navTitle(item.titleKey)}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </Dialog>
+      ) : null}
       <NotificationPrefsDialog
         open={prefsOpen}
         onClose={() => setPrefsOpen(false)}

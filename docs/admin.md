@@ -4,7 +4,7 @@ Contract owner: Core Admin/editor, revision lifecycle and actor permissions.
 
 ## Updates and extension permissions
 
-**Market → Updates** offers **Update to this version** only for an approved, downloadable newer package. A managed product update also requires a confirmed Registry binding; the action stays unavailable while unbound. Review every newly requested permission before confirming. Approval records permission consent and does not grant that permission to the current user or service account; the actor still needs its own authorization. Admin does not accept arbitrary executable source uploads.
+**Market → Updates** offers **Update to this version** for an approved downloadable package when the deployment has a confirmed Registry binding. For an unregistered deployment, an operator with `extensions.manage` can use **Install release from file** and select the official CMS release ZIP; this manual route does not require a Registry binding. Core checks that the file is a ZIP with a valid embedded update manifest and a strictly newer version, then applies it through the standard update orchestrator. The upload limit is 128 MiB; reverse-proxy limits can be lower. Verify the official release checksum before selecting the file. Review every newly requested permission before confirming a managed update; approval records consent but does not grant permission to the current actor. Admin does not accept arbitrary executable source uploads.
 
 ## Creator service accounts
 
@@ -20,7 +20,7 @@ Saved credential values are never shown again. An empty credential field leaves 
 
 ## Editor account
 
-The human editor signs in with an ordinary Admin user account, not a Service Account token. An operator provisions that user under **Users & Access → Users** and grants the role and site-scoped permissions needed to read/edit content, preview, seal and (if intended) publish, plus media read/write for image replacement. Site configuration, system recovery and reading/exporting form submissions are separate privileges. A login page or a 200 response is not authenticated acceptance.
+The human editor signs in with an ordinary Admin user account, not a Service Account token. An operator provisions that user under **Users & Access → Users** and grants the role and site-scoped permissions needed to read/edit content, preview, seal and (if intended) publish, plus media read/write for image replacement. Creating a first public address also requires navigation read/edit access. Site configuration, system recovery and reading/exporting form submissions are separate privileges. A login page or a 200 response is not authenticated acceptance.
 
 The standard Web deployment serves Admin at `<authorized-https-origin>/admin/` (`/admin` redirects there). Open that entry and sign in with the operator-issued editor account, completing any required MFA. API-only deployments may omit the Admin bundle; a missing entry is an operator setup issue. Obtain the permitted external origin from the operator if a proxy changes access; do not infer another host or bypass its controls.
 
@@ -28,12 +28,12 @@ An authoring agent uses a separate Service Account access token with task-specif
 
 ## Human continuation test
 
-1. Log in over the supported HTTPS origin and open a news entry created by the agent. Verify title/body/media are declared editable fields, not hidden blocks or pre-rendered HTML.
+1. Log in over the supported HTTPS origin and open a news entry created by the agent. Verify title/body/media are declared editable fields, not hidden blocks or pre-rendered HTML. Published entries show their public address and provide **Open on site** when a route exists.
 2. If the entry has a publication but no working draft, Admin opens it read-only without creating a draft. Use **View published version** to inspect the current publication; use **Create draft** to edit it. If a draft already exists, **Return to draft** opens that same draft. The workspace labels live and working states separately.
 3. Change a paragraph, use formatting and save. Saves, autosaves and publish wait on the same queued writes; a stale edit generation is shown as a conflict for the editor to reread and reconcile. Confirm revision state and edit generation advance. If starting from the published version, verify the new draft uses that version as its base.
 4. Insert a table, enter header/data cells, add a row and save. The persisted document must be RichText AST v2. Preview must show the table through Core rendering.
 5. Replace the optional principal image with a Media Library asset; preserve meaningful alt text. A missing image remains a valid state where the Content Type allows it.
-6. Preview the exact revision, resolve validation issues, seal and publish using the role’s authorized actions. Verify the actual public page and search projection.
+6. Preview the exact revision, resolve validation issues, seal and publish using the role’s authorized actions. When a new entry has no public address, **Publish on the site** opens a suggested-address dialog; an authorized editor can review the path and publish it with the revision. Verify the actual public page and search projection.
 
 Before publishing, Admin compares the draft's `parent_revision_id` with the current publication pointer. If the published version changed after the draft was created, or an older draft has no recorded base, Admin asks the editor to compare versions and explicitly confirm. Cancel to keep reviewing; after confirmation Admin rereads the pointer and stops if it changed again. Publication generation checks still apply.
 
@@ -43,13 +43,15 @@ Admin exposes a site-wide Markdown switch under **Settings** and an entry-level 
 
 When Admin creates a draft from the displayed published version, it uses that exact SEALED revision as the base. The REST contract also rejects a WORKING source with HTTP 409 `REVISION_NOT_SEALED`; missing and foreign revision ids receive the same 404. See [the draft-base API workflow](publishing.md#inspect-the-published-version-and-draft-base).
 
+In the entry's SEO settings, an editor can provide an explicit Article author as a Person or Organization with a name and optional public URL. This attribution is supplied by the editor, not inferred from the account that saved or published the revision. See [SEO authorship and dates](seo.md#article-authorship-and-dates).
+
 No database edits, private helper scripts or repeat visits from the building agent may be required. If a type/template mismatch prevents editing or sealing, the site has not passed handoff even if its first public render looked correct.
 
 ## RichText toolbar
 
-The toolbar uses compact icon buttons with translated accessible labels and tooltips on hover/focus. Toggle actions expose pressed state; unavailable actions are disabled. It is not a set of unlabeled glyphs.
+The editor has **Text** and **Structure and HTML** views. The latter shows the current element/structure and rendered editor HTML; the HTML is read-only and can be copied. The editor also shows save time, and the public page link is available when a route exists. The toolbar uses compact icon buttons with translated accessible labels and tooltips on hover/focus. Toggle actions expose pressed state; unavailable actions are disabled.
 
-Supported operations include bold, italic, inline code, level-two heading, bullet/numbered lists, blockquote, code block, horizontal rule, link, table, Media Library image, undo and redo. When the selection is inside a table, contextual controls add/delete rows and columns, toggle row/column header semantics, edit caption, insert text after the table and delete the table. Images can retain alt/caption through their dialog.
+Supported operations include bold, italic, inline code, heading levels, bullet/numbered lists, blockquote, code block, horizontal rule, link, table, Media Library image, undo and redo. Link editing retains safe target, title and allowed `rel` attributes. When the selection is inside a table, contextual controls add/delete rows and columns, toggle row/column header semantics, edit caption, insert text after the table and delete the table. Images can retain alt/caption through their dialog.
 
 Pasted tables must respect supported rectangular structure and limits; merged cells, unsupported nesting or lossy structures are rejected instead of silently corrupted. A toolbar tooltip does not establish that every conceivable HTML formatting feature is supported. See [RichText](richtext.md).
 

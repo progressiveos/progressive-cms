@@ -40,6 +40,7 @@ export interface LeadCreatedEventPayload {
   readonly lead_id: string;
   readonly source_type: LeadSourceType;
   readonly source_id: string;
+  readonly form_definition_id?: string;
   readonly classification?: string;
 }
 
@@ -89,6 +90,9 @@ export function leadCreatedEvent(payload: LeadCreatedEventPayload): FormsOutboxE
       lead_id: payload.lead_id,
       source_type: payload.source_type,
       source_id: payload.source_id,
+      ...(payload.form_definition_id === undefined
+        ? {}
+        : { form_definition_id: payload.form_definition_id }),
       ...(payload.classification === undefined ? {} : { classification: payload.classification }),
     },
   };

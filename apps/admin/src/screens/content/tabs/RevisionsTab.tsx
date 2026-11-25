@@ -68,6 +68,8 @@ function SealedBadge() {
 
 export function RevisionsTab(props: {
   readonly entryId: string;
+  readonly routePath: string | null;
+  readonly publicationGeneration: number;
   readonly onDraftChanged: (revisionId: string) => void;
 }) {
   const auth = useAuth();
@@ -98,7 +100,7 @@ export function RevisionsTab(props: {
     apiGet<PublicationWire>(`/publications/entry/${props.entryId}`)
       .then(setPublished)
       .catch(() => setPublished(null));
-  }, [props.entryId, reloadTick]);
+  }, [props.entryId, reloadTick, props.publicationGeneration]);
 
   const showDiff = async (fromId: string, toId: string) => {
     try {
@@ -195,15 +197,23 @@ export function RevisionsTab(props: {
           <tbody>
             {rows.map((row, index) => {
               const previous = index > 0 ? rows[index - 1] : undefined;
-              const isCurrentPublished = published?.current_revision_id === row.id;
+              const isSavedVersion =
+                published?.state === "PUBLISHED" && published.current_revision_id === row.id;
+              const isCurrentPublished = isSavedVersion && props.routePath !== null;
               return (
                 <tr key={row.id}>
                   <td>
                     {row.revision_no}
-                    {isCurrentPublished ? (
+                    {isSavedVersion ? (
                       <>
                         {" "}
-                        <Badge tone="success">{t("revisions_current")}</Badge>
+                        <Badge tone={isCurrentPublished ? "success" : "neutral"}>
+                          {t(
+                            isCurrentPublished
+                              ? "publication.version_on_site"
+                              : "publication.saved_version_offline",
+                          )}
+                        </Badge>
                       </>
                     ) : null}
                   </td>
@@ -212,10 +222,10 @@ export function RevisionsTab(props: {
                       <StatusBadge tone="info" icon="edit">
                         {t("revision_draft")}
                       </StatusBadge>
-                    ) : (
+                    ) : isSavedVersion ? null : (
                       <>
                         <SealedBadge />{" "}
-                        {!isCurrentPublished && isStaleUnpublished(row) ? (
+                        {isStaleUnpublished(row) ? (
                           <span title={t("revisions_sealed_unpublished_hint")}>
                             <Badge tone="warning">{t("revisions_sealed_unpublished")}</Badge>
                           </span>

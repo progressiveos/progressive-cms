@@ -14031,10 +14031,7 @@
                     ]
                   }
                 },
-                "required": [
-                  "event_type",
-                  "actions"
-                ],
+                "required": [],
                 "type": "object"
               }
             }
@@ -14406,6 +14403,24 @@
             "required": false,
             "schema": {
               "pattern": "^[0-9]+$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "instance_id",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "binding_id",
+            "required": false,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
               "type": "string"
             }
           }
@@ -18646,7 +18661,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Save Admin-managed SMTP settings. Enabling verifies the connection before persisting; the password is write-only (string stores encrypted, null clears, absent keeps).",
+        "summary": "Save Admin-managed SMTP settings. Enabling verifies the connection before persisting. The write-only password may be replaced, cleared, or kept for the same connection and username.",
         "tags": [
           "integrations"
         ],
@@ -18677,7 +18692,10 @@
                   "password": {
                     "maxLength": 1024,
                     "minLength": 1,
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "port": {
                     "maximum": 65535,
@@ -18802,7 +18820,7 @@
             "cookieAuth": []
           }
         ],
-        "summary": "Probe the mail transport. Without overrides probes the configured transport (with `to`, one test message is delivered); with host/port/mode/username/password probes the values as typed (unsaved settings), falling back to the stored password when none is typed. Never returns or logs credentials.",
+        "summary": "Probe the configured transport (with `to`, send one test message), or probe unsaved connection settings. A stored password is reused only for the same SMTP connection and username.",
         "tags": [
           "integrations"
         ],
@@ -31469,6 +31487,21 @@
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "on_site": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "expected_edit_generation": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "path": {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
                   "reason": {
                     "maxLength": 500,
                     "type": "string"
@@ -31593,7 +31626,7 @@
             "cookieAuth": []
           }
         ],
-        "summary": "Direct single-entity publish with generation CAS. Entries WITHOUT a live public route are rejected (409 PUBLICATION_ROUTE_MISSING) — first publish goes through a changeset with a route_operation.",
+        "summary": "Publish with generation CAS. on_site requires a public address and can atomically assign it and seal the draft.",
         "tags": [
           "publication"
         ],

@@ -14,11 +14,12 @@ import { localization } from "./dom/localization.js";
 import { media } from "./dom/media.js";
 import { navigation } from "./dom/navigation.js";
 import { notifications } from "./dom/notifications.js";
-import { permissions } from "./dom/permissions.js";
 import { paymentsSettings } from "./dom/payments-settings.js";
+import { permissions } from "./dom/permissions.js";
 import { privacy } from "./dom/privacy.js";
 import { publication } from "./dom/publication.js";
 import { search } from "./dom/search.js";
+import { sectionHelp } from "./dom/section-help.js";
 import { settings } from "./dom/settings.js";
 import { tabs } from "./dom/tabs.js";
 import { en as enBase } from "./en.js";
@@ -51,6 +52,7 @@ const fragments: readonly CatalogFragment[] = [
   blocks,
   integrations,
   search,
+  sectionHelp,
   localization,
   permissions,
   analytics,
@@ -133,7 +135,11 @@ const errorMessages: Record<AdminLocale, Readonly<Record<string, string>>> = {
     REVISION_STALE:
       "Черновик изменён кем-то другим. Обновите страницу, чтобы увидеть актуальную версию.",
     REVISION_NOT_WORKING: "Редактирование недоступно: ревизия уже готова к публикации",
-    ROUTE_COLLISION: "Такой адрес уже занят другой страницей",
+    ROUTE_COLLISION: "Этот адрес уже используется. Укажите другой адрес.",
+    ROUTE_PATH_INVALID: "Укажите допустимый адрес страницы, например /o-kompanii/.",
+    PUBLICATION_ADDRESS_REQUIRED: "Укажите адрес, чтобы разместить материал на сайте.",
+    PUBLICATION_ADDRESS_CHANGED:
+      "Адрес материала уже изменился. Обновите страницу перед публикацией.",
     ENTRY_NOT_FOUND: "Материал не найден",
     ENTRY_CYCLE: "Нельзя переместить материал внутрь его собственного раздела",
     ENTRY_ALREADY_EXISTS: "Материал с таким идентификатором уже существует",
@@ -162,7 +168,10 @@ const errorMessages: Record<AdminLocale, Readonly<Record<string, string>>> = {
     NETWORK_UNREACHABLE: "Server unreachable. Check your connection.",
     REVISION_STALE: "The draft was changed by someone else. Refresh to see the latest version.",
     REVISION_NOT_WORKING: "Editing unavailable: this revision is ready to publish",
-    ROUTE_COLLISION: "This address is already taken by another page",
+    ROUTE_COLLISION: "This address is already in use. Choose a different address.",
+    ROUTE_PATH_INVALID: "Enter a valid page address, such as /about/.",
+    PUBLICATION_ADDRESS_REQUIRED: "Choose an address to put the entry on the site.",
+    PUBLICATION_ADDRESS_CHANGED: "The address has changed. Refresh the page before publishing.",
     ENTRY_NOT_FOUND: "Entry not found",
     ENTRY_CYCLE: "An entry cannot be moved inside its own section",
     ENTRY_ALREADY_EXISTS: "An entry with this identifier already exists",

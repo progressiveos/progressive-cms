@@ -877,7 +877,14 @@ function ReleaseUpload(props: {
               );
             })
             .catch((err: unknown) =>
-              toast(err instanceof Error ? err.message : String(err), "error"),
+              toast(
+                err instanceof ApiError && err.status === 413
+                  ? t("registry.upload_release_too_large")
+                  : err instanceof Error
+                    ? err.message
+                    : String(err),
+                "error",
+              ),
             )
             .finally(() => setBusy(false));
         }}

@@ -42,8 +42,17 @@ const NODE_TYPES: ReadonlySet<string> = new Set([
   "horizontal_rule",
 ]);
 
+export interface RichTextResolvedImage {
+  readonly src: string;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface RichTextRenderOptions {
-  readonly imageSource?: (mediaId: string) => string | null;
+  readonly imageSource?: (mediaId: string) => RichTextResolvedImage | string | null;
+  readonly imageSizes?:
+    | Readonly<Record<string, Pick<RichTextResolvedImage, "width" | "height">>>
+    | undefined;
 }
 
 interface Budget {
@@ -212,24 +221,35 @@ function renderNode(node: RichTextNodeViewModel, depth: number, budget: Budget):
       // Same scheme allowlist as links; non-conforming src renders nothing
       // (the AST validator already rejects them at seal time — this is the
       // belt for pre-existing documents).
-      const src =
+      const resolved =
         typeof node.media_id === "string"
-          ? (budget.options.imageSource?.(node.media_id) ?? "")
+          ? budget.options.imageSource?.(node.media_id)
           : typeof node.src === "string"
             ? node.src
-            : "";
+            : null;
+      const nativeImage = typeof resolved === "object" && resolved !== null ? resolved : null;
+      const src = typeof resolved === "string" ? resolved : (nativeImage?.src ?? "");
       if (typeof node.media_id === "string" && src === "")
         throw new ThemeError(
           "THEME_RICHTEXT_MEDIA_UNAVAILABLE",
           "RichText image reference is unavailable",
         );
       if (src.length === 0 || HREF_BLOCKED_RE.test(src) || !HREF_ALLOWED_RE.test(src)) return "";
+      const dimensions = nativeImage ?? budget.options.imageSizes?.[src];
       const alt = escapeHtmlString(typeof node.alt === "string" ? node.alt : "");
       const title =
         typeof node.title === "string" && node.title.length > 0
           ? ` title="${escapeHtmlString(node.title)}"`
           : "";
-      const image = `<img src="${escapeHtmlString(src)}" alt="${alt}"${title}>`;
+      const size =
+        dimensions !== undefined &&
+        Number.isSafeInteger(dimensions.width) &&
+        dimensions.width > 0 &&
+        Number.isSafeInteger(dimensions.height) &&
+        dimensions.height > 0
+          ? ` width="${dimensions.width}" height="${dimensions.height}"`
+          : "";
+      const image = `<img src="${escapeHtmlString(src)}" alt="${alt}"${title}${size}>`;
       const caption = Array.isArray(node.caption)
         ? `<figcaption>${(node.caption as RichTextNodeViewModel[]).map((child) => renderNode(child, depth + 1, budget)).join("")}</figcaption>`
         : "";

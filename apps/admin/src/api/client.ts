@@ -193,7 +193,10 @@ export function describeApiError(caught: unknown): string {
 
 /** Raw octet-stream POST (manual release upload); same envelope handling. */
 export const apiPostRaw = <T>(path: string, body: ArrayBuffer): Promise<T> =>
-  apiRequest<T>("POST", path, { rawBody: body });
+  apiRequest<T>("POST", path, {
+    rawBody: body,
+    headers: { "content-type": "application/octet-stream" },
+  });
 export const apiPost = <T>(path: string, body?: unknown): Promise<T> =>
   apiRequest<T>("POST", path, body === undefined ? {} : { body });
 export const apiPatch = <T>(path: string, body: unknown): Promise<T> =>

@@ -105,6 +105,8 @@ function Row(props: {
   const selected = props.selectedId === node.entry_id;
   const type = TYPE_ICONS[node.content_type] ?? TYPE_FALLBACK;
   const title = node.title ?? t("tree_untitled");
+  const publicRoute = node.route_path !== null && node.archived_at === null;
+  const publicationLabel = t(publicRoute ? "tree_status_published" : "tree_status_no_public_route");
   const menuRef = useRef<HTMLButtonElement | null>(null);
   const dragging = props.dnd.dragId === node.entry_id;
   const dropTarget = props.dnd.dropId === node.entry_id;
@@ -159,17 +161,22 @@ function Row(props: {
         <span className="pcms-tree__label" title={title}>
           {title}
         </span>
+        {node.is_home && <span className="pcms-tree__home-label">{t("tree_home_short")}</span>}
         <span className="pcms-tree__status">
           {/* Status icons (never color-only): each has an accessible name.
            * Folders have no publication lifecycle → no status icons. */}
           {node.kind === "content" && node.has_publication ? (
             <span
-              className="pcms-tree__status-icon pcms-tree__status-icon--published"
+              className={
+                publicRoute
+                  ? "pcms-tree__status-icon pcms-tree__status-icon--published"
+                  : "pcms-tree__status-icon"
+              }
               role="img"
-              aria-label={t("tree_status_published")}
-              title={t("tree_status_published")}
+              aria-label={publicationLabel}
+              title={publicationLabel}
             >
-              <Icon name="success" />
+              <Icon name={publicRoute ? "success" : "warning"} />
             </span>
           ) : null}
           {node.kind === "content" && node.has_working ? (
@@ -251,7 +258,7 @@ export function ContentTree(props: {
   readonly selectedId: string | null;
   readonly includeArchived: boolean;
   readonly onToggleArchived: () => void;
-  readonly onSelect: (node: TreeNode) => void;
+  readonly onSelect: (item: ContentTreeItemWire) => void;
   readonly onReload: () => void;
   readonly onCreate: (parent: TreeNode | null) => void;
   readonly onMove: (node: TreeNode) => void;
@@ -275,6 +282,7 @@ export function ContentTree(props: {
     () => asTreeNodes(buildTree(filterTreeItems(asTreeItems(props.items ?? []), query))),
     [props.items, query],
   );
+  const home = props.items?.find((item) => item.is_home && item.archived_at === null);
   // Collapse state hoisted so keyboard navigation can expand/collapse;
   // nodes start expanded (previous behavior).
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
@@ -486,6 +494,19 @@ export function ContentTree(props: {
           </Button>
         </div>
       </div>
+      {home !== undefined && (
+        <button
+          type="button"
+          className="pcms-tree__home"
+          aria-pressed={props.selectedId === home.entry_id}
+          onClick={() => props.onSelect(home)}
+        >
+          <span>
+            <Icon name="home" /> {t("tree_home_short")} <code>/</code>
+          </span>
+          <span>{home.title ?? t("tree_untitled")}</span>
+        </button>
+      )}
       {tree.length === 0 ? (
         <EmptyState
           title={t("tree_empty_title")}

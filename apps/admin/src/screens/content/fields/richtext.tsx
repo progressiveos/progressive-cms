@@ -1,8 +1,8 @@
 import { type Editor, getMarkRange, Mark, mergeAttributes } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
-import { Fragment, Slice } from "@tiptap/pm/model";
-import { TextSelection } from "@tiptap/pm/state";
+import { Fragment, type Node as DocumentNode, Slice } from "@tiptap/pm/model";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { handlePaste as handleTablePaste, isInTable } from "@tiptap/pm/tables";
 import {
   EditorContent,
@@ -12,7 +12,7 @@ import {
   useEditor,
 } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { Dialog } from "../../../design/dialog.js";
 import { Tooltip } from "../../../design/tooltip.js";
 import {
@@ -33,6 +33,12 @@ import {
   linkAttributesFromMark,
   richTextToEditor,
 } from "./richtext-adapter.js";
+import "./richtext-editor.css";
+
+export const RichTextDraftActionContext = createContext<{
+  readonly label: string;
+  readonly onClick: () => void;
+} | null>(null);
 
 function MediaImageView({ node, editor, getPos, selected }: NodeViewProps) {
   const mediaId = typeof node.attrs.mediaId === "string" ? node.attrs.mediaId : null;
@@ -144,6 +150,49 @@ const DocumentHeader = TableHeader.extend({
 });
 const LINK_TARGETS = ["_self", "_blank", "_new"] as const;
 const LINK_RELS = ["nofollow", "sponsored", "ugc", "noopener", "noreferrer"] as const;
+const HEADING_LEVELS = [2, 3, 4, 5, 6] as const;
+const HTML_CONTAINERS = /^(?:blockquote|[uo]l|li|table|t(?:head|body|foot|r|h|d)|colgroup)$/;
+const HTML_BLOCKS = /^(?:p|h[1-6]|pre|img|hr|col|caption)$/;
+
+function formatHtmlForDisplay(html: string) {
+  let depth = 0;
+  // Consume quoted attributes as part of their tag, including any angle brackets.
+  return html.replace(
+    /<\/?([a-z][\w-]*)(?=[\s/>])(?:"[^"]*"|'[^']*'|[^"'<>])*>/gi,
+    (tag, name: string, offset: number) => {
+      const closing = tag.startsWith("</");
+      const container = HTML_CONTAINERS.test(name);
+      if (!container && (closing || !HTML_BLOCKS.test(name))) return tag;
+      if (container && closing) depth = Math.max(0, depth - 1);
+      const line = offset === 0 ? "" : `\n${"  ".repeat(depth)}`;
+      if (container && !closing) depth += 1;
+      return line + tag;
+    },
+  );
+}
+
+function headingLabel(level: number) {
+  return t("blocks.richtext_heading_level", { level });
+}
+
+function structureLabel(node: DocumentNode) {
+  if (node.type.name === "heading") return headingLabel(node.attrs.level);
+  const names: Record<string, string> = {
+    paragraph: "paragraph",
+    bulletList: "bullets",
+    orderedList: "numbered",
+    listItem: "list_item",
+    blockquote: "quote",
+    codeBlock: "code_block",
+    horizontalRule: "separator",
+    image: "image",
+    table: "table",
+    tableRow: "table_row",
+    tableCell: "table_cell",
+    tableHeader: node.attrs.header === "row" ? "header_row" : "header_column",
+  };
+  return t(`blocks.richtext_${names[node.type.name] ?? "area"}`);
+}
 
 /** Mirrors the canonical href policy: no unsafe scheme, no whitespace. */
 function isAllowedEditorHref(value: unknown): value is string {
@@ -256,8 +305,19 @@ const extensions = [
 ];
 
 export function RichTextEditor(props: FieldControlProps) {
+  const draftAction = useContext(RichTextDraftActionContext);
   const emitted = useRef<unknown>(null);
   const [error, setError] = useState<string | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [showStructure, setShowStructure] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"copied" | "manual" | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const htmlRef = useRef<HTMLTextAreaElement>(null);
+  const formatHintId = useId();
+  const editingHintId = useId();
+  const scrollId = useId();
+  const htmlId = useId();
   const [dialog, setDialog] = useState<"table" | "link" | "image" | "caption" | null>(null);
   const [rows, setRows] = useState(3);
   const [columns, setColumns] = useState(4);
@@ -274,6 +334,8 @@ export function RichTextEditor(props: FieldControlProps) {
   const [caption, setCaption] = useState("");
   const [captionOriginal, setCaptionOriginal] = useState<unknown>(null);
   const [mediaId, setMediaId] = useState<string | null>(null);
+  const [mediaLabel, setMediaLabel] = useState("");
+  const [checkingMedia, setCheckingMedia] = useState(false);
   const mediaPickSequence = useRef(0);
   const [decorative, setDecorative] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -287,6 +349,9 @@ export function RichTextEditor(props: FieldControlProps) {
         role: "textbox",
         "aria-label": t("blocks.richtext_area"),
         "aria-multiline": "true",
+        "aria-readonly": String(Boolean(props.disabled)),
+        "aria-describedby": editingHintId,
+        ...(props.disabled ? { tabindex: "0" } : {}),
         class: "pcms-richtext__document",
       },
       handlePaste: (view, event) => {
@@ -388,6 +453,11 @@ export function RichTextEditor(props: FieldControlProps) {
   useEffect(() => {
     editor?.setEditable(!props.disabled, false);
   }, [editor, props.disabled]);
+  useEffect(() => {
+    if (copyStatus !== "manual") return;
+    htmlRef.current?.focus();
+    htmlRef.current?.select();
+  }, [copyStatus]);
   // Toolbar commands are ICON buttons (CORE-RC19 C): the label is the
   // accessible name and the tooltip, the glyph comes from the shared Admin
   // icon registry. `active` reflects the current selection state (aria-pressed),
@@ -435,7 +505,9 @@ export function RichTextEditor(props: FieldControlProps) {
     const type = state.schema.marks.link;
     const range = type ? getMarkRange(state.selection.$from, type) : undefined;
     const attrs = linkAttributesFromMark(type ? { attrs: e.getAttributes("link") } : undefined);
-    const text = range ? state.doc.textBetween(range.from, range.to, " ") : "";
+    const text = range
+      ? state.doc.textBetween(range.from, range.to, " ")
+      : state.doc.textBetween(state.selection.from, state.selection.to, " ");
     setHref(attrs.href);
     setLinkText(text);
     setLinkTextOriginal(text);
@@ -447,6 +519,7 @@ export function RichTextEditor(props: FieldControlProps) {
         ? { from: range.from, to: range.to }
         : { from: state.selection.from, to: state.selection.to },
     );
+    setDialogError(null);
     setDialog("link");
   };
   const toggleLinkRel = (token: string, checked: boolean) =>
@@ -456,12 +529,8 @@ export function RichTextEditor(props: FieldControlProps) {
         : current.filter((value) => value !== token),
     );
   const applyLink = (e: Editor) => {
-    if (
-      href &&
-      (!/^(https?:\/\/|mailto:|\/(?!\/)|#)/i.test(href) ||
-        Array.from(href).some((character) => character.charCodeAt(0) <= 32 || character === "\\"))
-    ) {
-      setError(t("blocks.richtext_link_invalid"));
+    if (href && !isAllowedEditorHref(href)) {
+      setDialogError(t("blocks.richtext_link_invalid"));
       return;
     }
     const title = linkTitle.trim();
@@ -474,7 +543,7 @@ export function RichTextEditor(props: FieldControlProps) {
           return code <= 31 || code === 127;
         }));
     if (titleInvalid) {
-      setError(t("blocks.richtext_link_title_invalid"));
+      setDialogError(t("blocks.richtext_link_title_invalid"));
       return;
     }
     if (!href) {
@@ -488,7 +557,7 @@ export function RichTextEditor(props: FieldControlProps) {
     const display = linkText.replace(/\s+/g, " ").trim();
     if (linkText !== linkTextOriginal) {
       if (display === "") {
-        setError(t("blocks.richtext_link_text_invalid"));
+        setDialogError(t("blocks.richtext_link_text_invalid"));
         return;
       }
       e.view.dispatch(e.state.tr.replaceWith(range.from, range.to, e.schema.text(display)));
@@ -506,19 +575,178 @@ export function RichTextEditor(props: FieldControlProps) {
     });
     close();
   };
-  const close = () => setDialog(null);
+  const close = () => {
+    mediaPickSequence.current += 1;
+    setCheckingMedia(false);
+    setDialogError(null);
+    setDialog(null);
+  };
+  const loadImage = (id: string, label: string) => {
+    const sequence = ++mediaPickSequence.current;
+    setMediaId(id);
+    setMediaLabel(label);
+    setDialogError(null);
+    setCheckingMedia(true);
+    void loadMediaMeta(id)
+      .then((asset) => {
+        if (sequence !== mediaPickSequence.current) return;
+        if (asset.kind !== "image" || asset.archivedAt) {
+          setMediaId(null);
+          setDialogError(t("blocks.richtext_image_invalid"));
+        } else {
+          setMediaLabel(asset.filenameOriginal);
+        }
+      })
+      .catch((reason) => {
+        if (sequence !== mediaPickSequence.current) return;
+        setMediaId(null);
+        setDialogError(String(reason));
+      })
+      .finally(() => {
+        if (sequence === mediaPickSequence.current) setCheckingMedia(false);
+      });
+  };
+  const selection = editor?.state.selection;
+  const caret = selection instanceof NodeSelection ? selection.$anchor : selection?.$head;
+  const currentNode = selection instanceof NodeSelection ? selection.node : caret?.parent;
+  const activeLevel = currentNode?.type.name === "heading" ? Number(currentNode.attrs.level) : 0;
+  const canFormat =
+    selection instanceof TextSelection &&
+    (currentNode?.type.name === "paragraph" || currentNode?.type.name === "heading");
+  const inTable = editor ? isInTable(editor.state) : false;
+  const heading = editor?.schema.nodes.heading;
+  const canSetHeading =
+    canFormat &&
+    caret &&
+    caret.depth > 0 &&
+    heading &&
+    !inTable &&
+    caret
+      .node(caret.depth - 1)
+      .canReplaceWith(caret.index(caret.depth - 1), caret.index(caret.depth - 1) + 1, heading);
+  const formatHint = inTable
+    ? "format_table_hint"
+    : !canFormat
+      ? "format_text_hint"
+      : !canSetHeading
+        ? "format_list_hint"
+        : "format_heading_hint";
+  const structure =
+    showStructure && caret && currentNode
+      ? [
+          ...Array.from({ length: caret.depth }, (_, index) => caret.node(index + 1)),
+          ...(selection instanceof NodeSelection ? [selection.node] : []),
+        ].map(structureLabel)
+      : [];
+  const currentLink =
+    showStructure && editor && selection instanceof TextSelection
+      ? linkAttributesFromMark({ attrs: editor.getAttributes("link") }).href
+      : "";
+  const html = showStructure && editor ? editor.getHTML() : "";
   return (
     <div className="pcms-richtext" data-testid="richtext-editor">
-      {/* CORE-ADMIN-EDITOR-UX-01 §3: the toolbars sit ABOVE the scrolling
-       * document (not inside it), so formatting stays reachable however long
-       * the content is; the document itself is height-bounded and manually
-       * resizable. */}
-      <div className="pcms-richtext__toolbars" data-testid="richtext-toolbars">
+      {props.disabled ? (
+        <div className="pcms-richtext__access">
+          <p className="pcms-field__hint" id={editingHintId}>
+            {t("blocks.richtext_readonly")}
+          </p>
+          {draftAction ? (
+            <Button data-testid="richtext-edit-draft" size="sm" onClick={draftAction.onClick}>
+              {draftAction.label}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="pcms-richtext__modes">
+        <div
+          className="pcms-richtext__mode-buttons"
+          role="group"
+          aria-label={t("blocks.richtext_view")}
+        >
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-pressed={!showStructure}
+            onClick={() => setShowStructure(false)}
+          >
+            {t("blocks.richtext_text_mode")}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-pressed={showStructure}
+            onClick={() => {
+              setCopyStatus(null);
+              setShowStructure(true);
+            }}
+          >
+            {t("blocks.richtext_structure_mode")}
+          </Button>
+        </div>
+        {!showStructure ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-controls={scrollId}
+            onClick={() => {
+              scrollRef.current?.style.removeProperty("height");
+              setExpanded((value) => !value);
+            }}
+          >
+            {t(expanded ? "blocks.richtext_height_reduce" : "blocks.richtext_height_expand")}
+          </Button>
+        ) : null}
+      </div>
+      {!props.disabled && !showStructure ? (
+        <p className="pcms-field__hint" id={editingHintId}>
+          {t("blocks.richtext_editing_hint")}
+        </p>
+      ) : null}
+      <div
+        className="pcms-richtext__toolbars"
+        data-testid="richtext-toolbars"
+        hidden={showStructure || props.disabled}
+      >
         <div
           className="pcms-richtext__toolbar"
           role="toolbar"
           aria-label={t("blocks.richtext_toolbar")}
         >
+          <Select
+            className="pcms-select pcms-richtext__format"
+            data-testid="richtext-format"
+            aria-label={t("blocks.richtext_format")}
+            aria-describedby={formatHintId}
+            value={canFormat ? String(activeLevel) : ""}
+            disabled={!canFormat}
+            onChange={(event) => {
+              if (!editor?.isEditable || !canFormat || !caret) return;
+              const level = Number(event.target.value);
+              const type = level === 0 ? editor.schema.nodes.paragraph : heading;
+              if (!type || (level !== 0 && !canSetHeading)) return;
+              editor.view.dispatch(
+                editor.state.tr.setNodeMarkup(caret.before(), type, level ? { level } : null),
+              );
+              editor.commands.focus();
+            }}
+          >
+            {!canFormat ? (
+              <option value="">
+                {currentNode ? structureLabel(currentNode) : t("blocks.richtext_format")}
+              </option>
+            ) : null}
+            <option value="0">{t("blocks.richtext_paragraph")}</option>
+            {activeLevel === 1 ? (
+              <option value="1" disabled>
+                {headingLabel(1)}
+              </option>
+            ) : null}
+            {HEADING_LEVELS.map((level) => (
+              <option key={level} value={level} disabled={!canSetHeading}>
+                {headingLabel(level)}
+              </option>
+            ))}
+          </Select>
           <span className="pcms-richtext__group">
             {command(
               t("blocks.richtext_bold"),
@@ -544,14 +772,6 @@ export function RichTextEditor(props: FieldControlProps) {
               },
               { active: editor?.isActive("code") },
             )}
-            {command(
-              t("blocks.richtext_heading"),
-              "heading",
-              (e) => {
-                e.chain().focus().toggleHeading({ level: 2 }).run();
-              },
-              { active: editor?.isActive("heading", { level: 2 }) },
-            )}
           </span>
           <span className="pcms-richtext__group">
             {command(
@@ -560,7 +780,7 @@ export function RichTextEditor(props: FieldControlProps) {
               (e) => {
                 e.chain().focus().toggleBulletList().run();
               },
-              { active: editor?.isActive("bulletList") },
+              { active: editor?.isActive("bulletList"), disabled: inTable },
             )}
             {command(
               t("blocks.richtext_numbered"),
@@ -568,7 +788,7 @@ export function RichTextEditor(props: FieldControlProps) {
               (e) => {
                 e.chain().focus().toggleOrderedList().run();
               },
-              { active: editor?.isActive("orderedList") },
+              { active: editor?.isActive("orderedList"), disabled: inTable },
             )}
             {command(
               t("blocks.richtext_quote"),
@@ -576,7 +796,7 @@ export function RichTextEditor(props: FieldControlProps) {
               (e) => {
                 e.chain().focus().toggleBlockquote().run();
               },
-              { active: editor?.isActive("blockquote") },
+              { active: editor?.isActive("blockquote"), disabled: inTable },
             )}
             {command(
               t("blocks.richtext_code_block"),
@@ -584,27 +804,48 @@ export function RichTextEditor(props: FieldControlProps) {
               (e) => {
                 e.chain().focus().toggleCodeBlock().run();
               },
-              { active: editor?.isActive("codeBlock") },
+              { active: editor?.isActive("codeBlock"), disabled: inTable },
             )}
-            {command(t("blocks.richtext_separator"), "separator", (e) => {
-              e.chain().focus().setHorizontalRule().run();
-            })}
+            {command(
+              t("blocks.richtext_separator"),
+              "separator",
+              (e) => {
+                e.chain().focus().setHorizontalRule().run();
+              },
+              { disabled: inTable },
+            )}
           </span>
           <span className="pcms-richtext__group">
             {command(t("blocks.richtext_link"), "link", openLinkDialog, {
               active: editor?.isActive("link"),
             })}
-            {command(t("blocks.richtext_table"), "table", () => setDialog("table"))}
-            {command(t("blocks.richtext_image"), "image", () => {
-              const attrs = editor?.isActive("image") ? editor.getAttributes("image") : null;
-              setMediaId(typeof attrs?.mediaId === "string" ? attrs.mediaId : null);
-              setAlt(typeof attrs?.alt === "string" ? attrs.alt : "");
-              setDecorative(attrs?.alt === "");
-              setCaption(inlineText(attrs?.caption));
-              setCaptionOriginal(attrs?.caption ?? null);
-              setDialog("image");
-              setPicking(!attrs?.mediaId);
-            })}
+            {command(
+              t("blocks.richtext_table"),
+              "table",
+              () => {
+                setDialogError(null);
+                setDialog("table");
+              },
+              { disabled: inTable },
+            )}
+            {command(
+              t("blocks.richtext_image"),
+              "image",
+              () => {
+                const attrs = editor?.isActive("image") ? editor.getAttributes("image") : null;
+                const id = typeof attrs?.mediaId === "string" ? attrs.mediaId : null;
+                if (id) loadImage(id, id);
+                else setMediaId(null);
+                setAlt(typeof attrs?.alt === "string" ? attrs.alt : "");
+                setDecorative(attrs?.alt === "");
+                setCaption(inlineText(attrs?.caption));
+                setCaptionOriginal(attrs?.caption ?? null);
+                setDialogError(null);
+                setDialog("image");
+                setPicking(!id);
+              },
+              { disabled: inTable },
+            )}
           </span>
           <span className="pcms-richtext__group">
             {command(t("blocks.richtext_undo"), "undo", (e) => {
@@ -615,61 +856,143 @@ export function RichTextEditor(props: FieldControlProps) {
             })}
           </span>
         </div>
-        {editor?.isActive("table") ? (
-          <div
-            className="pcms-richtext__toolbar"
-            role="toolbar"
-            aria-label={t("blocks.richtext_table")}
-          >
-            <span className="pcms-richtext__group">
-              {command(t("blocks.richtext_row_add"), "rowAdd", (e) => {
-                e.chain().focus().addRowAfter().run();
-              })}
-              {command(t("blocks.richtext_row_delete"), "rowDelete", (e) => {
-                e.chain().focus().deleteRow().run();
-              })}
-            </span>
-            <span className="pcms-richtext__group">
-              {command(t("blocks.richtext_column_add"), "columnAdd", (e) => {
-                e.chain().focus().addColumnAfter().run();
-              })}
-              {command(t("blocks.richtext_column_delete"), "columnDelete", (e) => {
-                e.chain().focus().deleteColumn().run();
-              })}
-            </span>
-            <span className="pcms-richtext__group">
-              {command(t("blocks.richtext_header_column"), "headerColumn", (e) => {
-                e.chain().focus().toggleHeaderCell().setCellAttribute("header", "column").run();
-              })}
-              {command(t("blocks.richtext_header_row"), "headerRow", (e) => {
-                e.chain().focus().toggleHeaderCell().setCellAttribute("header", "row").run();
-              })}
-              {command(t("blocks.richtext_caption"), "caption", (e) => {
-                const original = e.getAttributes("table").caption ?? null;
-                setCaption(inlineText(original));
-                setCaptionOriginal(original);
-                setDialog("caption");
-              })}
-            </span>
-            <span className="pcms-richtext__group">
-              {command(t("blocks.richtext_after_table"), "textAfter", focusAfterTable)}
-              {command(t("blocks.richtext_table_delete"), "tableDelete", (e) => {
-                e.chain().focus().deleteTable().run();
-              })}
-            </span>
-          </div>
+        <p className="pcms-field__hint pcms-richtext__format-hint" id={formatHintId}>
+          {t(`blocks.richtext_${formatHint}`)}
+        </p>
+        {inTable ? (
+          <>
+            <div
+              className="pcms-richtext__toolbar"
+              role="toolbar"
+              aria-label={t("blocks.richtext_table")}
+            >
+              <span className="pcms-richtext__group">
+                {command(t("blocks.richtext_row_add"), "rowAdd", (e) => {
+                  e.chain().focus().addRowAfter().run();
+                })}
+                {command(t("blocks.richtext_row_delete"), "rowDelete", (e) => {
+                  e.chain().focus().deleteRow().run();
+                })}
+              </span>
+              <span className="pcms-richtext__group">
+                {command(t("blocks.richtext_column_add"), "columnAdd", (e) => {
+                  e.chain().focus().addColumnAfter().run();
+                })}
+                {command(t("blocks.richtext_column_delete"), "columnDelete", (e) => {
+                  e.chain().focus().deleteColumn().run();
+                })}
+              </span>
+              <span className="pcms-richtext__group">
+                {command(t("blocks.richtext_header_column"), "headerColumn", (e) => {
+                  e.chain().focus().toggleHeaderCell().setCellAttribute("header", "column").run();
+                })}
+                {command(t("blocks.richtext_header_row"), "headerRow", (e) => {
+                  e.chain().focus().toggleHeaderCell().setCellAttribute("header", "row").run();
+                })}
+                {command(t("blocks.richtext_caption"), "caption", (e) => {
+                  const original = e.getAttributes("table").caption ?? null;
+                  setCaption(inlineText(original));
+                  setCaptionOriginal(original);
+                  setDialogError(null);
+                  setDialog("caption");
+                })}
+              </span>
+              <span className="pcms-richtext__group">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    if (editor?.isEditable) focusAfterTable(editor);
+                  }}
+                >
+                  {t("blocks.richtext_after_table")}
+                </Button>
+                {command(t("blocks.richtext_table_delete"), "tableDelete", (e) => {
+                  e.chain().focus().deleteTable().run();
+                })}
+              </span>
+            </div>
+            <p className="pcms-field__hint">{t("blocks.richtext_table_toolbar_hint")}</p>
+          </>
         ) : null}
       </div>
       <div
-        className="pcms-richtext__scroll"
+        id={scrollId}
+        ref={scrollRef}
+        className={`pcms-richtext__scroll${expanded ? " is-expanded" : ""}`}
         data-testid="richtext-scroll"
-        // The native resize handle only works on an overflow container; the
-        // initial height lives in CSS (350–400 px desktop, share of the
-        // viewport on small screens) and the user may stretch it back and
-        // forth. Height is local UI state, never part of the document.
+        hidden={showStructure}
       >
-        <EditorContent editor={editor} />
+        <EditorContent className="pcms-richtext__surface" editor={editor} />
       </div>
+      {showStructure ? (
+        <div className="pcms-richtext__structure" data-testid="richtext-structure">
+          {structure.length ? (
+            <div className="pcms-richtext__selection">
+              <span className="pcms-field__label">{t("blocks.richtext_current_element")}</span>
+              <span>{structure.join(" / ")}</span>
+              {currentNode?.textContent ? <span>{currentNode.textContent}</span> : null}
+              {currentNode?.type.name === "image" ? (
+                <span>
+                  {currentNode.attrs.alt || currentNode.attrs.mediaId || currentNode.attrs.src}
+                </span>
+              ) : null}
+              {currentLink ? (
+                <span>
+                  {t("blocks.richtext_link")}: <code>{currentLink}</code>
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="pcms-richtext__html-header">
+            <label htmlFor={htmlId} className="pcms-field__label">
+              {t("blocks.richtext_editor_html")}
+            </label>
+            <Button
+              size="sm"
+              disabled={!editor}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(html);
+                  setCopyStatus("copied");
+                } catch {
+                  if (copyStatus === "manual") {
+                    htmlRef.current?.focus();
+                    htmlRef.current?.select();
+                  }
+                  setCopyStatus("manual");
+                }
+              }}
+            >
+              {t("blocks.richtext_copy_html")}
+            </Button>
+          </div>
+          <p className="pcms-field__hint">
+            {t(
+              props.disabled ? "blocks.richtext_html_readonly_scope" : "blocks.richtext_html_scope",
+              {
+                preview: t("published_content_preview_changes"),
+              },
+            )}{" "}
+            {t("blocks.richtext_html_display_hint")}
+          </p>
+          <textarea
+            id={htmlId}
+            ref={htmlRef}
+            className="pcms-textarea pcms-richtext__html"
+            readOnly
+            value={copyStatus === "manual" ? html : formatHtmlForDisplay(html)}
+          />
+          <p className="pcms-field__hint pcms-richtext__copy-status" role="status">
+            {copyStatus === "copied"
+              ? t("blocks.richtext_html_copied")
+              : copyStatus === "manual"
+                ? t("blocks.richtext_html_copy_hint")
+                : null}
+          </p>
+        </div>
+      ) : null}
       {error ? (
         <p className="pcms-field__error" role="alert">
           {error}
@@ -679,6 +1002,7 @@ export function RichTextEditor(props: FieldControlProps) {
         <Dialog open onClose={close} title={t(`blocks.richtext_${dialog}`)}>
           {dialog === "table" ? (
             <>
+              <p className="pcms-field__hint">{t("blocks.richtext_table_insert_hint")}</p>
               <Field label={t("blocks.richtext_rows")}>
                 <Input
                   type="number"
@@ -701,7 +1025,10 @@ export function RichTextEditor(props: FieldControlProps) {
           ) : null}
           {dialog === "link" ? (
             <>
-              <Field label={t("blocks.richtext_link")}>
+              <Field
+                label={t("blocks.richtext_link_address")}
+                hint={t("blocks.richtext_link_address_hint")}
+              >
                 <Input value={href} autoComplete="off" onChange={(e) => setHref(e.target.value)} />
               </Field>
               <Field label={t("blocks.richtext_link_text")}>
@@ -721,35 +1048,49 @@ export function RichTextEditor(props: FieldControlProps) {
                   <option value="_new">{t("blocks.richtext_link_target_new")}</option>
                 </Select>
               </Field>
-              <Field
-                label={t("blocks.richtext_link_title")}
-                optional
-                hint={t("blocks.richtext_link_title_hint")}
-              >
-                <Input value={linkTitle} onChange={(e) => setLinkTitle(e.target.value)} />
-              </Field>
-              <fieldset className="pcms-richtext__rel">
-                <legend className="pcms-field__label">{t("blocks.richtext_link_rel")}</legend>
-                {LINK_RELS.map((token) => (
-                  <Switch
-                    key={token}
-                    label={t(`blocks.richtext_link_rel_${token}`)}
-                    checked={linkRelShown.includes(token)}
-                    disabled={token === "noopener" && linkForcesNoopener}
-                    onChange={(checked) => toggleLinkRel(token, checked)}
-                  />
-                ))}
-                {linkForcesNoopener ? (
-                  <p className="pcms-field__hint">{t("blocks.richtext_link_noopener_hint")}</p>
-                ) : null}
-              </fieldset>
+              <details className="pcms-richtext__advanced">
+                <summary>{t("blocks.richtext_link_advanced")}</summary>
+                <Field
+                  label={t("blocks.richtext_link_title")}
+                  optional
+                  hint={t("blocks.richtext_link_title_hint")}
+                >
+                  <Input value={linkTitle} onChange={(e) => setLinkTitle(e.target.value)} />
+                </Field>
+                <fieldset className="pcms-richtext__rel">
+                  <legend className="pcms-field__label">{t("blocks.richtext_link_rel")}</legend>
+                  {LINK_RELS.map((token) => (
+                    <Switch
+                      key={token}
+                      label={t(`blocks.richtext_link_rel_${token}`)}
+                      checked={linkRelShown.includes(token)}
+                      disabled={token === "noopener" && linkForcesNoopener}
+                      onChange={(checked) => toggleLinkRel(token, checked)}
+                    />
+                  ))}
+                  {linkForcesNoopener ? (
+                    <p className="pcms-field__hint">{t("blocks.richtext_link_noopener_hint")}</p>
+                  ) : null}
+                </fieldset>
+              </details>
             </>
           ) : null}
           {dialog === "image" ? (
             <>
-              <Field label={t("blocks.richtext_image_alt")}>
-                <Input value={alt} disabled={decorative} onChange={(e) => setAlt(e.target.value)} />
-              </Field>
+              {mediaId ? (
+                <div className="pcms-richtext__asset">
+                  <img
+                    src={`/api/v1/media/${encodeURIComponent(mediaId)}/file?preview=thumbnail`}
+                    alt=""
+                  />
+                  <span>{mediaLabel}</span>
+                </div>
+              ) : null}
+              <Button variant="ghost" onClick={() => setPicking(true)}>
+                {t(
+                  mediaId ? "blocks.richtext_image_change_asset" : "blocks.richtext_image_library",
+                )}
+              </Button>
               <label className="pcms-richtext__decorative">
                 <input
                   type="checkbox"
@@ -758,19 +1099,32 @@ export function RichTextEditor(props: FieldControlProps) {
                 />
                 {t("blocks.richtext_image_decorative")}
               </label>
-              {mediaId ? (
-                <Button variant="ghost" onClick={() => setPicking(true)}>
-                  {t("blocks.richtext_image_change_asset")}
-                </Button>
-              ) : null}
+              <Field
+                label={t("blocks.richtext_image_alt")}
+                hint={t("blocks.richtext_image_alt_hint")}
+                required={!decorative}
+              >
+                <Input value={alt} disabled={decorative} onChange={(e) => setAlt(e.target.value)} />
+              </Field>
             </>
           ) : null}
           {dialog === "image" || dialog === "caption" ? (
-            <Field label={t("blocks.richtext_caption")}>
+            <Field
+              label={t(
+                dialog === "image" ? "blocks.richtext_image_caption" : "blocks.richtext_caption",
+              )}
+              optional
+            >
               <Input value={caption} onChange={(e) => setCaption(e.target.value)} />
             </Field>
           ) : null}
+          {dialogError ? (
+            <p className="pcms-field__error" role="alert">
+              {dialogError}
+            </p>
+          ) : null}
           <Button
+            disabled={dialog === "image" && (!mediaId || checkingMedia)}
             onClick={() => {
               if (!editor) return;
               if (dialog === "table") {
@@ -783,7 +1137,7 @@ export function RichTextEditor(props: FieldControlProps) {
                   columns > 50 ||
                   rows * columns > 1000
                 ) {
-                  setError(t("blocks.richtext_table_limit"));
+                  setDialogError(t("blocks.richtext_table_limit"));
                   return;
                 }
                 editor
@@ -798,7 +1152,7 @@ export function RichTextEditor(props: FieldControlProps) {
               }
               if (dialog === "image" && mediaId) {
                 if (!decorative && alt.trim() === "") {
-                  setError(t("blocks.richtext_image_invalid"));
+                  setDialogError(t("blocks.richtext_image_alt_required"));
                   return;
                 }
                 const attrs = {
@@ -843,24 +1197,10 @@ export function RichTextEditor(props: FieldControlProps) {
             setPicking(false);
           }}
           onPick={(id, label) => {
-            const sequence = ++mediaPickSequence.current;
-            setMediaId(id);
-            setAlt(label);
+            loadImage(id, label);
+            setAlt("");
             setDecorative(false);
             setPicking(false);
-            void loadMediaMeta(id)
-              .then((asset) => {
-                if (sequence !== mediaPickSequence.current) return;
-                if (asset.kind !== "image" || asset.archivedAt) {
-                  setMediaId(null);
-                  setError(t("blocks.richtext_image_invalid"));
-                }
-              })
-              .catch((reason) => {
-                if (sequence !== mediaPickSequence.current) return;
-                setMediaId(null);
-                setError(String(reason));
-              });
           }}
         />
       ) : null}

@@ -19,7 +19,7 @@ export const ru = {
   nav_notifications: "Уведомления",
   account_notifications: "Уведомления",
   open_site_title: "Открыть сайт",
-  nav_audit: "Аудит",
+  nav_audit: "Журнал действий",
   nav_system: "Система",
   nav_maintenance: "Режим обслуживания",
   nav_interactions: "Взаимодействия",
@@ -123,7 +123,21 @@ export const ru = {
   editor_publish: "Опубликовать",
   editor_publishing: "Публикация…",
   editor_published: "Опубликовано",
-  editor_publish_no_permission: "нет прав revision.seal / publication.publish",
+  editor_publish_no_permission:
+    "У вашей роли нет права публиковать. Обратитесь к администратору сайта.",
+  editor_page_properties: "Свойства материала",
+  editor_help_view_published: "Показывает версию, которая уже доступна посетителям сайта.",
+  editor_help_preview:
+    "Сохраняет последние правки и открывает черновик с оформлением сайта в новой вкладке.",
+  editor_help_save: "Сохраняет черновик. Посетители увидят правки после публикации.",
+  editor_help_publish: "Сохраняет правки и делает эту версию доступной посетителям сайта.",
+  editor_preview_popup: "Разрешите открыть новую вкладку и повторите предпросмотр.",
+  editor_preview_preparing: "Подготовка предпросмотра…",
+  editor_saved_at: "Сохранено в {time}",
+  editor_create_type_help:
+    "Страница подходит для самостоятельного раздела сайта, статья — для блога, папка — для группировки материалов.",
+  editor_create_draft_help:
+    "Новый материал откроется как черновик. Посетители увидят его после публикации.",
   editor_tabs_label: "Разделы материала",
   save_failed: "Ошибка сохранения",
   save_dirty: "Есть несохранённые изменения",
@@ -132,8 +146,11 @@ export const ru = {
   entry_no_revisions: "У материала нет ревизий",
   needs_draft_title: "У материала нет рабочего черновика",
   published_content_readonly: "Опубликованная версия · только просмотр",
-  published_content_sealed_readonly: "Запечатанная версия · только просмотр",
-  published_content_show: "Посмотреть публикацию",
+  published_content_sealed_readonly: "Сохранённая версия · только просмотр",
+  published_content_show: "Версия публикации",
+  editor_open_on_site: "Открыть на сайте",
+  editor_home_template_hint:
+    "Шаблон «{template}» может выводить собственные секции. Такие секции, включая карусели из шаблона, меняются в теме. Блоки ниже можно редактировать здесь.",
   published_content_preview_changes: "Предпросмотр изменений",
   published_content_return_draft: "Вернуться к черновику",
   published_content_missing: "У материала нет опубликованной версии",
@@ -149,7 +166,7 @@ export const ru = {
   legacy_base_confirm: "Я сравнил версии, опубликовать",
   needs_draft_hint: "Создайте черновик, чтобы внести изменения.",
   needs_draft_action: "Создать черновик",
-  blocks_section: "Содержимое (блоки)",
+  blocks_section: "Блоки страницы",
   conflict_title: "Конфликт сохранения",
   conflict_stay: "Остаться в редакторе",
   conflict_reload: "Загрузить актуальную версию",
@@ -268,11 +285,16 @@ export const ru = {
   mail_settings_username: "Имя пользователя",
   mail_settings_password: "Пароль",
   mail_settings_password_hint: "Хранится в зашифрованном виде; повторно не показывается.",
-  mail_settings_password_stored: "Пароль сохранён. Введите новый, чтобы заменить.",
+  mail_settings_password_stored:
+    "Сохранённый пароль используется при прежних параметрах подключения и логине.",
+  mail_settings_password_required:
+    "Введите пароль для новых параметров подключения или выберите удаление сохранённого пароля.",
+  mail_settings_clear_password: "Удалить сохранённый пароль",
+  mail_settings_auth_rejected: "SMTP-сервер отклонил аутентификацию. Проверьте логин и пароль.",
   mail_settings_encryption_missing:
     "Безопасное хранилище секретов не настроено. Обратитесь к администратору сервера.",
   mail_settings_port_auto_hint: "Меняется автоматически при смене режима TLS.",
-  mail_settings_test_no_auth: "Соединение установлено, но аутентификация не пройдена",
+  mail_settings_test_no_auth: "Соединение установлено. Аутентификация не выполнялась.",
   mail_settings_err_from:
     "Укажите адрес отправителя — почтовый ящик, например no-reply@example.ru.",
   mail_settings_err_host: "Укажите сервер SMTP.",
@@ -282,7 +304,7 @@ export const ru = {
   mail_settings_save: "Сохранить",
   mail_settings_saved: "Настройки почты сохранены",
   mail_settings_test: "Проверить соединение",
-  mail_settings_test_ok: "Соединение в порядке",
+  mail_settings_test_ok: "Аутентификация прошла",
   mail_settings_test_failed: "Проверка не пройдена",
   mail_settings_updated: "Изменено",
   instance_secrets_title: "Секреты (значения шифруются и никогда не показываются):",
@@ -390,7 +412,7 @@ export const ru = {
   dashboard_hint: "Рабочее место контент-менеджера. Выберите раздел в меню слева.",
 
   session_expired: "Сессия истекла. Войдите заново.",
-  nav_skills: "Магазин",
+  nav_skills: "Каталог дополнений",
   "skills.title": "Магазин",
   "skills.hint":
     "First-party скиллы приходят с релизом; community-скиллы ставит оператор (или агент-харнесс) из .pcskill-пакетов. Community-скиллы оборачиваются маркером недоверия: инструкции источника критически оцениваются, права определяются только токеном агента.",
@@ -423,6 +445,8 @@ export const ru = {
   "registry.tab_title": "Каталог",
   "registry.tab_title_updates": "Обновления",
   "registry.upload_release": "Установить релиз из файла",
+  "registry.upload_release_too_large":
+    "Сервер отклонил ZIP из-за размера. Если архив не больше 128 МиБ, попросите администратора проверить лимит прокси для загрузки релизов.",
   "registry.upload_release_hint":
     "zip релиза, скачанный вручную (my.p-cms.ru) — проверим манифест и версию, применится штатным циклом",
   "registry.loading": "Загрузка репозитория",
