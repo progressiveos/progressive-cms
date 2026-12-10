@@ -10,7 +10,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { createSecretBox } from "@pcms/auth";
+import { createOidcProvider, createSecretBox } from "@pcms/auth";
 import { effectiveContentTypeDefinitions } from "@pcms/content";
 import {
   type AppConfig,
@@ -156,6 +156,19 @@ export async function buildWebRuntime(options: {
 }): Promise<WebRuntime> {
   const config = loadConfig(options);
   const secrets = loadSecrets(config.secrets, options.env ?? process.env);
+  const oidcConfig = config.auth?.oidc;
+  const oidcClientSecret = oidcConfig ? secrets.require(oidcConfig.clientSecretRef) : undefined;
+  const connectorSecret = oidcConfig?.assignmentConnectorSecretRef
+    ? secrets.require(oidcConfig.assignmentConnectorSecretRef)
+    : undefined;
+  if (connectorSecret !== undefined && connectorSecret === oidcClientSecret) {
+    throw new Error("OIDC client and assignment connector must use distinct credentials");
+  }
+  const oidc = oidcConfig && oidcClientSecret !== undefined ? {
+    config: oidcConfig,
+    provider: createOidcProvider(oidcConfig, oidcClientSecret),
+    ...(connectorSecret === undefined ? {} : { connectorSecret }),
+  } : undefined;
   // Opaque network-source identifier for extension anti-abuse
   // (CORE-SHOP-SECURITY-SOURCE-01): derived here once from the resolved
   // installation secret so the API, MCP and site transports carry identical
@@ -556,6 +569,7 @@ export async function buildWebRuntime(options: {
       application,
       logger,
       sourceKey: sourceKeyOf,
+      ...(oidc && { oidc }),
       // __Host- cookies demand TLS; plain-HTTP development uses a non-prefixed
       // name (auth package cookie contract). Proxy/TLS hardening is M15.
       cookieSecure: config.http?.cookieSecure ?? config.nodeEnv === "production",

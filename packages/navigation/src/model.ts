@@ -29,7 +29,7 @@ export interface InternalEntryTarget {
   readonly entry_id: string;
 }
 
-/** `external_url` — typed http(s) link with target/rel policy (spec §7). */
+/** `external_url` — HTTP(S) or site-rooted href with target/rel policy (spec §7). */
 export interface ExternalUrlTarget {
   readonly url: string;
   readonly target: ExternalLinkTarget;

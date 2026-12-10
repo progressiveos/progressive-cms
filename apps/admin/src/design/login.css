@@ -96,6 +96,11 @@
   padding: var(--pcms-admin-space-6);
 }
 
+.pcms-mfa-form {
+  display: grid;
+  gap: var(--pcms-admin-space-3);
+}
+
 .pcms-login__form-mark {
   inline-size: 44px;
   block-size: auto;

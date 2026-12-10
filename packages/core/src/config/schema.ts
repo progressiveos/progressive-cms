@@ -12,10 +12,24 @@ export type LogLevel = "debug" | "info" | "warn" | "error";
 export type DbSslMode = "disable" | "require" | "verify-full";
 export type PublicCspMode = "compatible" | "strict";
 
+export const ASSIGNMENT_UUID_PATTERN = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+
 /** Points at a secret source; the value itself is never part of config. */
 export interface SecretRef {
   env?: string;
   file?: string;
+}
+
+export interface OidcConfig {
+  issuer: string;
+  clientId: string;
+  clientSecretRef: string;
+  publicOrigin: string;
+  mode: "hybrid" | "preferred" | "oidc-only";
+  assignmentConnectorSecretRef?: string;
+  assignmentApplicationId?: string;
+  allowJit?: boolean;
+  sessionLifetimeSeconds?: number;
 }
 
 export interface AppConfig {
@@ -145,6 +159,7 @@ export interface AppConfig {
    * security floors — this schema only carries operator-raised costs.
    */
   auth?: {
+    oidc?: OidcConfig;
     password?: {
       argon2?: {
         memoryKiB?: number;
@@ -412,6 +427,22 @@ export const CONFIG_SCHEMA = {
       type: "object",
       additionalProperties: false,
       properties: {
+        oidc: {
+          type: "object",
+          additionalProperties: false,
+          required: ["issuer", "clientId", "clientSecretRef", "publicOrigin", "mode"],
+          properties: {
+            issuer: { type: "string", pattern: "^https://[^\\s]+$", maxLength: 1024 },
+            clientId: { type: "string", minLength: 1, maxLength: 255 },
+            clientSecretRef: { type: "string", pattern: SECRET_NAME },
+            publicOrigin: { type: "string", pattern: "^https://[^/\\s]+$", maxLength: 255 },
+            mode: { enum: ["hybrid", "preferred", "oidc-only"] },
+            assignmentConnectorSecretRef: { type: "string", pattern: SECRET_NAME },
+            assignmentApplicationId: { type: "string", pattern: ASSIGNMENT_UUID_PATTERN },
+            allowJit: { type: "boolean" },
+            sessionLifetimeSeconds: { type: "integer", minimum: 60, maximum: 86400 },
+          },
+        },
         password: {
           type: "object",
           additionalProperties: false,

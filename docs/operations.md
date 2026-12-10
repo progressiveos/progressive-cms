@@ -42,6 +42,18 @@ To publish the site owner's vulnerability contact, configure optional `http.secu
 
 Unknown public page paths use the request's `Accept` header: HTML-capable requests, including `*/*`, receive the themed 404 page; JSON requests receive a compact JSON 404; other explicitly non-HTML requests receive plain text. These responses set `Vary: Accept` so a cache does not reuse one representation for another client. This rule applies to unresolved public pages, not every API or endpoint 404.
 
+## Recover access after an authenticator reset
+
+Configure `auth.mfa.totpEncryptionKeySecretRef` through [the deployment secret store](configuration-reference.md#authenticator-policy). Newly required users, including the first OWNER, can set up an authenticator immediately after their first password or Progressive ID sign-in. Their session stays limited until they confirm the setup code. Keep the configured encryption key with the deployment's protected recovery material.
+
+When a user loses their authenticator, an authorized Admin operator can reset that user's factor under **Users & Access → Users**. A host operator can also reset it using the local CLI, including when the only OWNER has lost access.
+
+```sh
+cms user mfa reset <user-id> --reason authenticator_lost
+```
+
+The reset disables the old factor and revokes the user's CMS sessions. The user signs in afresh and sets up a new authenticator. A required policy sends them directly to setup. Under `OPTIONAL`, they can open **Account → Set up authenticator** after sign-in. Delete the old entry from the authenticator app after the new setup succeeds.
+
 ## Backup, restore and upgrade procedure boundaries
 
 The standard install supplies backup-site.sh and restore-site.sh as operator tools. The backup contains database/media and secret-free configuration/release metadata with per-file checksums; retain actual secret material through the separately protected recovery process. Backup sets and manifests are private operator data and never belong in the public documentation folder.
@@ -54,9 +66,17 @@ During an update, backup creation, the backup unit and checksum verification rem
 
 For upgrades, use approved release metadata through the supported updater: preflight → backup → install/migrate → restart → doctor → public/Admin verification. Read rollback policy: rollback_safe can permit switching to a prior immutable release, while restore_required needs the corresponding database recovery plan. A content revision rollback is unrelated. Keep Web/Worker logs and request ids without credentials.
 
+The OIDC and assignment migrations add session and identity records. If a previous installation already has assignment projections without an application or assignment UUID, review them before enabling the new connector. The new connector rejects attempts to attach those rows to a new assignment implicitly. See [Progressive ID](progressive-id.md).
+
 Release ZIPs use explicit Unix modes: regular files `0644`, executables `0755`, and directories `0755`. The final ZIP gate rejects incomplete permission inventories and noncanonical modes; do not chmod or repack a rejected artifact. The installer normalizes the installed immutable tree to `root:<service-user>` with directories/executables `0750` and regular files `0640`, then checks required runtime files and the full tree as the actual service user before switching `current`. If this access check fails, the new release is not activated and `current` stays unchanged.
 
 If deployment verification fails after activation but before database migrations, the existing privileged recovery path can restore the previous release only after its root-owned receipt matches the request and `current` still points to the failed target. A mismatch fails closed. This bounded recovery does not reverse database migrations and is not a general binary rollback: after migrations begin, follow the release's `rollback_safe`/`restore_required` policy and the corresponding database/media backup plan. Do not switch `current` manually.
+
+## Worker job history
+
+At startup and every ten minutes, the Worker deletes up to 2,000 successful runs older than seven days for `notifications.dispatch`, `payments.inbound.recover` and `payments.refund.reconcile`. The cleanup matches the built-in scheduler's origin, empty payload and UTC minute key. Active jobs, failed jobs and other job types keep their history.
+
+PostgreSQL autovacuum makes the deleted rows' space available for reuse. The database file may keep its previous size. The Worker logs removals as `worker.jobs.retention` and reports failed batches as `worker.jobs.retention_failed`.
 
 ## Runtime version ordering
 

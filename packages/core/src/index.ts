@@ -30,6 +30,8 @@ export {
   type DbSslMode,
   type LogLevel,
   type NodeEnv,
+  ASSIGNMENT_UUID_PATTERN,
+  type OidcConfig,
   type PublicCspMode,
   type SecretRef,
 } from "./config/schema.js";
@@ -73,3 +75,4 @@ export {
   SecretError,
   type SecretIssue,
 } from "./secrets/secrets.js";
+export { isSiteRootedHref } from "./site-href.js";

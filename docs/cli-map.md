@@ -1321,16 +1321,36 @@ apiCall(client, "POST", "/update/preflight", {
 
 ### packages/cli/src/commands/user-admin.ts
 
-Literal parsed flags: `--config`, `--description`, `--email`, `--environment`, `--json`, `--name`, `--preset`, `--purpose`, `--rotate`, `--site`, `--token-id`, `--ttl-hours`.
+Literal parsed flags: `--json`, `--rotate`, `--yes`.
 
 Environment keys read directly: none; shared loaders may read configuration/environment.
 
 Command/operand selection conditions:
 ```javascript
+case "archive"
+case "create"
 case "create-owner"
+case "delete"
 case "disable"
 case "disable-mfa"
+case "enable"
+case "identity link"
+case "identity show"
+case "identity unlink"
+case "list"
+case "mfa reset"
+case "password reset"
 case "reset-password"
+case "role grant"
+case "role list"
+case "role revoke"
+case "show"
+case "update"
+command === "archive"
+command === "disable"
+command === "identity link"
+command === "identity show"
+command === "role revoke"
 subcommand !== "revoke"
 subcommand !== "revoke-all"
 subcommand === "bootstrap"
@@ -1345,7 +1365,7 @@ Environment keys read directly: none; shared loaders may read configuration/envi
 
 ### packages/cli/src/main.ts
 
-Literal parsed flags: `--config`, `--json`, `--site`.
+Literal parsed flags: `--config`, `--json`, `--site`, `--yes`.
 
 Environment keys read directly: none; shared loaders may read configuration/environment.
 

@@ -13,6 +13,9 @@ POST /api/v1/navigation/sets
 POST /api/v1/navigation/sets/<set-id>/items
 {"type":"internal_entry","label":"Services","target":{"entry_id":"<services-entry-id>"},"at":0}
 
+POST /api/v1/navigation/sets/<set-id>/items
+{"type":"external_url","label":"Help","target":{"url":"/help/?from=menu#faq","target":"_self","rel":[]},"at":1}
+
 POST /api/v1/navigation/sets/<set-id>/seal
 {}
 
@@ -21,6 +24,8 @@ PUT /api/v1/navigation/placements/header.primary
 ```
 
 Bind a mobile placement too if the manifest requires one. Inspect the discovery tree and `GET /api/v1/navigation/validate` after publication. Item types include internal_entry, external_url, anchor, group, separator and action. Use discovered item schemas, not assumed target properties for unrelated types.
+
+Use `external_url` for an absolute HTTP(S) URL or a same-site path that starts with one `/`. A same-site path may include a query and fragment. Core rejects paths that start with `//` or contain a backslash, whitespace or control characters. Use `internal_entry` for a CMS entry so Core can resolve its current localized address. Themes receive the same-site path as `href` and can render it directly.
 
 Deleting a bound navigation set returns **HTTP 409** with `NAV_SET_BOUND`. Read the stable code, find its bindings and choose an authorized rebind/unbind operation. Do not retry the delete blindly or treat it as malformed input.
 

@@ -7,7 +7,7 @@
 // real reason lands only in the security event log. Throttling runs before
 // any credential work; a successful login clears the layered counters and
 // issues the post-password session (MFA completion rotates it, spec §31).
-import type { DbPool } from "@pcms/core";
+import type { DbClient, DbPool } from "@pcms/core";
 import type { ActorType } from "./actor.js";
 import { normalizeEmail } from "./email.js";
 import { AuthError } from "./errors.js";
@@ -22,7 +22,7 @@ import { loginBucketKeys, type ThrottleService } from "./throttle.js";
 import type { UserIdentityService, UserRecord } from "./users.js";
 
 /** Fallback gate until the MFA policy module (T014) is composed in. */
-export type MfaRequirementGate = (user: UserRecord) => Promise<boolean>;
+export type MfaRequirementGate = (user: UserRecord, db?: DbClient) => Promise<boolean>;
 
 export interface LoginInput {
   email: string;
@@ -134,10 +134,11 @@ export function createAuthenticationService(
       }
 
       await deps.throttle.recordSuccess(buckets);
+      const mfaRequired = (await deps.isMfaRequired?.(user)) ?? false;
       const session = await deps.sessions.createSession(user.id, {
+        mfaPending: mfaRequired,
         ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
       });
-      const mfaRequired = deps.isMfaRequired === undefined ? false : await deps.isMfaRequired(user);
       await emit(
         "LOGIN_SUCCESS",
         user.id,

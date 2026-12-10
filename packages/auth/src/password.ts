@@ -7,7 +7,7 @@
 // the current policy (§16). The parameter floor is the project security
 // baseline — an operator may raise it, never silently lower it.
 
-import type { DbPool } from "@pcms/core";
+import type { DbClient, DbPool } from "@pcms/core";
 import argon2 from "argon2";
 import { AuthError } from "./errors.js";
 
@@ -79,7 +79,7 @@ export interface PasswordCredentialService {
   /** Hashes a plaintext with the configured Argon2id parameters (PHC out). */
   hashPassword(plain: string): Promise<string>;
   /** Creates or replaces the user's password verifier (single active password). */
-  setPassword(userId: string, phcVerifier: string): Promise<void>;
+  setPassword(userId: string, phcVerifier: string, db?: DbClient): Promise<void>;
   hasPassword(userId: string): Promise<boolean>;
   /** Raw verifier lookup — callers must not log it. */
   getVerifier(userId: string): Promise<string | null>;
@@ -106,8 +106,8 @@ export function createPasswordCredentialService(
       return argon2.hash(plain, toArgon2Options(params));
     },
 
-    async setPassword(userId: string, phcVerifier: string): Promise<void> {
-      await pool.withTransaction(async (tx) => {
+    async setPassword(userId, phcVerifier, db) {
+      const replace = async (tx: DbClient) => {
         // Single active password per user: replace any existing row of the
         // kind (application-level rule; the schema stays provider-neutral
         // per Auth spec §64 — no UNIQUE(user_id, kind)).
@@ -119,7 +119,9 @@ export function createPasswordCredentialService(
            VALUES (gen_random_uuid(), $1, 'password', $2)`,
           [userId, phcVerifier],
         );
-      });
+      };
+      if (db === undefined) await pool.withTransaction(replace);
+      else await replace(db);
     },
 
     async hasPassword(userId: string): Promise<boolean> {

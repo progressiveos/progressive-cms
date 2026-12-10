@@ -1,14 +1,14 @@
 // Last-active-OWNER invariant (PCMS-AUTH-T017; Auth spec §11, §40).
 //
-// One shared check routes every destructive path: removing the OWNER role,
-// disabling a user who holds it, or any future "delete" flow. It must run
-// INSIDE the transaction that performs the mutation, after taking row locks
-// on the remaining active OWNER rows — two concurrent attempts serialize on
-// those locks, so the second one observes the mutated state and aborts.
-// (The dedicated race test in tests/auth/owner-invariant.test.ts proves the
-// concurrent case against a real database.)
+// Keep the check and the mutation in the same transaction. Serializing
+// grants, status changes and role definitions also keeps delegation decisions
+// consistent when a grantor is being disabled or loses a role concurrently.
 import type { DbClient } from "@pcms/core";
 import { AuthError } from "./errors.js";
+
+export async function lockRoleChanges(tx: DbClient): Promise<void> {
+  await tx.query("SELECT pg_advisory_xact_lock(hashtext('pcms:auth:role-changes'))");
+}
 
 /**
  * Throws AUTH_LAST_OWNER_PROTECTED when excluding `excludingUserId` would
@@ -19,27 +19,14 @@ export async function assertNotLastActiveOwner(
   tx: DbClient,
   excludingUserId: string,
 ): Promise<void> {
-  // Only users who actually hold the active-OWNER role can be "the last
-  // OWNER" — disabling/revoking anyone else can never orphan ownership.
-  const held = await tx.query<{ n: string }>(
-    `SELECT count(*) AS n FROM auth_user_roles r
-     JOIN users u ON u.id = r.user_id
+  await lockRoleChanges(tx);
+  const held = await tx.query(
+    `SELECT 1 FROM auth_user_roles r JOIN users u ON u.id = r.user_id
      WHERE r.role_key = 'OWNER' AND u.status = 'ACTIVE' AND u.id = $1`,
     [excludingUserId],
   );
-  if (Number.parseInt(held.rows[0]?.n ?? "0", 10) === 0) return;
+  if (held.rows.length === 0) return;
 
-  // Lock the user rows of ALL active OWNERs (target included): two
-  // concurrent removals of different owners must serialize on the SAME lock
-  // set, otherwise each would lock only the other's row and both could
-  // commit, leaving zero owners. After acquiring the locks, the count sees
-  // the winning mutation and the loser aborts.
-  await tx.query(
-    `SELECT u.id FROM auth_user_roles r
-     JOIN users u ON u.id = r.user_id
-     WHERE r.role_key = 'OWNER' AND u.status = 'ACTIVE'
-     FOR UPDATE OF u`,
-  );
   const result = await tx.query<{ n: string }>(
     `SELECT count(*) AS n FROM auth_user_roles r
      JOIN users u ON u.id = r.user_id

@@ -99,6 +99,7 @@ export {
   type CreateCustomRoleData,
   createRoleService,
   type RoleRecord,
+  type RoleChangeContext,
   type RoleService,
 } from "./roles.js";
 export {
@@ -121,6 +122,7 @@ export {
   createSessionService,
   DEFAULT_SESSION_TIMEOUTS,
   hashSessionToken,
+  type OidcSessionIdentity,
   type ResolvedSession,
   type SessionRecord,
   type SessionService,
@@ -188,3 +190,23 @@ export {
   evaluateTokenConstraints,
   type TokenRequestContext,
 } from "./token-constraints.js";
+
+export {
+  applyOidcAssignment,
+  applyOidcLogout,
+  claimOidcAttempt,
+  completeOidcLogin,
+  createOperatorOidcLink,
+  getOidcAssignmentStatus,
+  listUserOidcIdentities,
+  type OidcAssignmentChange,
+  oidcAssignmentModes,
+  saveOidcAttempt,
+  unlinkUserOidcIdentity,
+} from "./oidc-identities.js";
+export {
+  createOidcProvider,
+  OIDC_CALLBACK,
+  oidcRejected,
+  type OidcProvider,
+} from "./oidc-provider.js";

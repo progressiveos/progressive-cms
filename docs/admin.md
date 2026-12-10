@@ -24,6 +24,14 @@ The human editor signs in with an ordinary Admin user account, not a Service Acc
 
 The standard Web deployment serves Admin at `<authorized-https-origin>/admin/` (`/admin` redirects there). Open that entry and sign in with the operator-issued editor account, completing any required MFA. API-only deployments may omit the Admin bundle; a missing entry is an operator setup issue. Obtain the permitted external origin from the operator if a proxy changes access; do not infer another host or bypass its controls.
 
+If your operator has enabled Progressive ID, follow the sign-in option shown by Admin. To use an existing CMS account through Progressive ID, link it after a fresh local sign-in. The link keeps the existing account's roles and permissions. See [sign-in modes and account linking](progressive-id.md).
+
+### Set up your authenticator
+
+When your site requires two-factor authentication, Admin opens **Set up authenticator** after sign-in if your account has no active authenticator. If enrollment is optional, sign in and open **Account → Set up authenticator** within five minutes. Generate a setup key, enter it manually into your authenticator app as a time-based account, and submit the six-digit code shown by the app. Keep the key private.
+
+The same steps apply to the site OWNER and to users signing in again after an operator resets their authenticator. After confirmation, sign-ins require a code from that app. If you lose access to the app, ask an authorized operator to [reset the authenticator](operations.md#recover-access-after-an-authenticator-reset).
+
 An authoring agent uses a separate Service Account access token with task-specific scopes, delivered through the approved secret channel. Provision it in **Users & Access → Service accounts**; the token is shown once. Do not give the agent the human editor password, OWNER bootstrap credential or `tokens.manage`. The Admin token wizard currently scopes permissions but does not expose site/environment token bindings. When those restrictions are required, use the documented [`create_access_token` REST operation](rest-api-map.md#create_access_token) with explicit `site_key` and `environment`; the operation requires an authenticated session and CSRF token. The site/environment headers on later requests select context but do not create those restrictions.
 
 ## Human continuation test

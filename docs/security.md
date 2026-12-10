@@ -14,6 +14,8 @@ For reporting a product vulnerability, use the private process in the public [se
 
 Keep secret values in the configured secret store. Do not put credentials in themes, content, query strings, Git, diagnostics or copied shell arguments. Keep bootstrap credentials private and change the initial owner password. Separate content publishing, site configuration, operations and submission-data permissions.
 
+When you enable Progressive ID, use a dedicated confidential CMS client and keep the assignment connector secret separate from the OIDC client secret. CMS roles remain local. A change to a Keycloak role alone does not revoke an existing CMS session. See [assignment delivery and session revocation](progressive-id.md#receive-assignments-and-remove-access).
+
 Validate every untrusted payload, media upload and provider callback. Do not bypass validation/seal gates, disable protections to fix a theme, or mutate database records directly. Treat signed previews as sensitive links. See [Configuration](configuration.md) and [Agents](agents.md).
 
 Optional [addressed personal-data tools](personal-data-tools.md) use privacy.manage, authenticated actor/site context and POST session CSRF. Previews and receipts can disclose sensitive record/delivery IDs; restrict them. Native Forms remains instance-scoped; these tools do not add per-record multi-site tenancy.

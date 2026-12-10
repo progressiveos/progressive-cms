@@ -8,6 +8,7 @@
 // depth limits, supported item types per placement, required/fallback
 // resolution, per-item-type shape rules.
 
+import { isSiteRootedHref } from "@pcms/core";
 import type { ThemeManifest, ThemeManifestNavigationPlacement } from "../manifest/schema.js";
 import type { NavigationItemViewModel } from "../view-models.js";
 import { STABLE_ID_PATTERN } from "./patterns.js";
@@ -112,11 +113,14 @@ function itemIssues(
       break;
     }
     case "external_url": {
-      if (typeof item.href !== "string" || !/^https?:\/\//i.test(item.href)) {
+      if (
+        typeof item.href !== "string" ||
+        (!/^https?:\/\//i.test(item.href) && !isSiteRootedHref(item.href))
+      ) {
         issues.push({
           code: "THEME_NAV_ITEM_MALFORMED",
           path,
-          message: "external_url items need an absolute http(s) href",
+          message: "external_url items need an absolute HTTP(S) href or a path from the site root",
         });
       }
       break;

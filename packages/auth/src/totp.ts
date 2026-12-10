@@ -6,8 +6,8 @@
 // step. Verification attempts are throttled per user through the layered
 // throttle service. TOTP computation is delegated to the pinned `otpauth`
 // package (ADR-0007); storage, replay policy and throttling live here.
-import { randomBytes } from "node:crypto";
-import type { DbPool } from "@pcms/core";
+import { createHash, randomBytes } from "node:crypto";
+import type { DbClient, DbPool } from "@pcms/core";
 import { Secret, TOTP } from "otpauth";
 import { AuthError } from "./errors.js";
 import { createSecretBox, type SecretBox } from "./secret-box.js";
@@ -22,11 +22,15 @@ export interface TotpService {
    */
   startEnrollment(
     userId: string,
-    input: { issuer: string; accountLabel: string },
-  ): Promise<{ secretBase32: string; otpauthUri: string }>;
+    input: { issuer: string; accountLabel: string; sessionId?: string },
+  ): Promise<{ secretBase32: string; otpauthUri: string; enrollmentId: string }>;
   /** Confirms enrollment by verifying the first code against the pending secret. */
-  confirmEnrollment(userId: string, code: string, options?: { now?: Date }): Promise<void>;
-  hasConfirmedTotp(userId: string): Promise<boolean>;
+  confirmEnrollment(
+    userId: string,
+    code: string,
+    options?: { now?: Date; enrollment?: { sessionId: string; id: string } },
+  ): Promise<void>;
+  hasConfirmedTotp(userId: string, db?: DbClient): Promise<boolean>;
   hasPendingTotp(userId: string): Promise<boolean>;
   /**
    * Verifies a login/step-up code: window ±1 step, replay-rejected via the
@@ -35,7 +39,7 @@ export interface TotpService {
    */
   verifyCode(userId: string, code: string, options?: { now?: Date }): Promise<boolean>;
   /** Operator/admin reset (privileged security event, spec §26). */
-  disableTotp(userId: string, byDescription: string): Promise<void>;
+  disableTotp(userId: string, byDescription: string, db?: DbClient): Promise<void>;
 }
 
 type TotpRow = {
@@ -52,6 +56,10 @@ type TotpRow = {
 
 const DIGITS = 6;
 const PERIOD_SECONDS = 30;
+
+function enrollmentId(secret: Buffer, sessionId = ""): string {
+  return createHash("sha256").update(sessionId).update(":").update(secret).digest("base64url");
+}
 
 export function createTotpService(
   pool: DbPool,
@@ -90,10 +98,8 @@ export function createTotpService(
     });
   }
 
-  async function loadRow(userId: string): Promise<TotpRow | null> {
-    const result = await pool.query<TotpRow>("SELECT * FROM auth_totp WHERE user_id = $1", [
-      userId,
-    ]);
+  async function loadRow(userId: string, db: DbClient = pool): Promise<TotpRow | null> {
+    const result = await db.query<TotpRow>("SELECT * FROM auth_totp WHERE user_id = $1", [userId]);
     return result.rows[0] ?? null;
   }
 
@@ -105,15 +111,21 @@ export function createTotpService(
       }).base32;
       const totp = buildTotp(secretBase32, input.issuer, input.accountLabel);
       const encrypted = requireBox().encrypt(secretBase32);
-      await pool.withTransaction(async (tx) => {
-        // Restarting enrollment replaces any prior record; only a confirmed
-        // enrollment is authoritative for verification.
-        await tx.query("DELETE FROM auth_totp WHERE user_id = $1", [userId]);
-        await tx.query(
-          "INSERT INTO auth_totp (user_id, secret_encrypted, pending) VALUES ($1, $2, true)",
-          [userId, encrypted],
+      const result = await pool.query(
+        `INSERT INTO auth_totp (user_id, secret_encrypted) VALUES ($1, $2)
+         ON CONFLICT (user_id) DO UPDATE SET secret_encrypted = EXCLUDED.secret_encrypted,
+           pending = true, confirmed_at = NULL, last_used_step = NULL,
+           disabled_at = NULL, disabled_by = NULL, created_at = now()
+         WHERE auth_totp.pending OR auth_totp.disabled_at IS NOT NULL`,
+        [userId, encrypted],
+      );
+      if (result.rowCount !== 1) {
+        throw new AuthError(
+          "AUTH_MFA_ALREADY_ENROLLED",
+          "an authenticator is already configured",
+          409,
         );
-      });
+      }
       await recordSecurityEvent(pool, deps.securitySink, {
         type: "MFA_ENROLLED",
         actorType: "USER",
@@ -122,27 +134,46 @@ export function createTotpService(
         subjectId: userId,
         metadata: { stage: "started" },
       });
-      return { secretBase32, otpauthUri: totp.toString() };
+      return {
+        secretBase32,
+        otpauthUri: totp.toString(),
+        enrollmentId: enrollmentId(encrypted, input.sessionId),
+      };
     },
 
     async confirmEnrollment(userId, code, options) {
+      const buckets = [`totp:user:${userId}`];
+      await deps.throttle.assertNotLocked(buckets, options?.now);
       const row = await loadRow(userId);
       // A disabled enrollment is gone: it can never be confirmed/reactivated.
       if (row === null || !row.pending || row.disabled_at !== null) {
         throw new AuthError("AUTH_VALIDATION", "no pending TOTP enrollment", 404);
+      }
+      const enrollment = options?.enrollment;
+      if (
+        enrollment &&
+        enrollmentId(row.secret_encrypted, enrollment.sessionId) !== enrollment.id
+      ) {
+        throw new AuthError("AUTH_MFA_ENROLLMENT_CHANGED", "restart authenticator setup", 409);
       }
       const secretBase32 = requireBox().decrypt(row.secret_encrypted);
       const totp = buildTotp(secretBase32, "ProgressiveCMS", "");
       const now = options?.now ?? new Date();
       const delta = totp.validate({ token: code, timestamp: now.getTime(), window: 1 });
       if (delta === null) {
+        await deps.throttle.recordFailure(buckets, options?.now);
         throw new AuthError("AUTH_MFA_INVALID_CODE", "invalid authenticator code", 400);
       }
       const step = Math.floor(now.getTime() / 1000 / PERIOD_SECONDS) + delta;
-      await pool.query(
-        "UPDATE auth_totp SET pending = false, confirmed_at = now(), last_used_step = $2 WHERE user_id = $1",
-        [userId, step],
+      const result = await pool.query(
+        `UPDATE auth_totp SET pending = false, confirmed_at = now(), last_used_step = $2
+         WHERE user_id = $1 AND pending AND disabled_at IS NULL AND secret_encrypted = $3`,
+        [userId, step, row.secret_encrypted],
       );
+      if (result.rowCount !== 1) {
+        throw new AuthError("AUTH_MFA_ENROLLMENT_CHANGED", "restart authenticator setup", 409);
+      }
+      await deps.throttle.recordSuccess(buckets);
       await recordSecurityEvent(pool, deps.securitySink, {
         type: "MFA_ENROLLED",
         actorType: "USER",
@@ -153,8 +184,8 @@ export function createTotpService(
       });
     },
 
-    async hasConfirmedTotp(userId) {
-      const row = await loadRow(userId);
+    async hasConfirmedTotp(userId, db) {
+      const row = await loadRow(userId, db);
       return row !== null && !row.pending && row.disabled_at === null;
     },
 
@@ -179,29 +210,30 @@ export function createTotpService(
         return false;
       }
       const step = Math.floor(now.getTime() / 1000 / PERIOD_SECONDS) + delta;
-      const lastUsed = row.last_used_step === null ? null : Number.parseInt(row.last_used_step, 10);
       // Replay protection (spec §22): a time step is consumed exactly once.
-      if (lastUsed !== null && step <= lastUsed) {
+      const result = await pool.query(
+        `UPDATE auth_totp SET last_used_step = $2
+         WHERE user_id = $1 AND NOT pending AND disabled_at IS NULL AND secret_encrypted = $3
+           AND (last_used_step IS NULL OR last_used_step < $2)`,
+        [userId, step, row.secret_encrypted],
+      );
+      if (result.rowCount !== 1) {
         await deps.throttle.recordFailure(buckets, options?.now);
         return false;
       }
-      await pool.query("UPDATE auth_totp SET last_used_step = $2 WHERE user_id = $1", [
-        userId,
-        step,
-      ]);
       await deps.throttle.recordSuccess(buckets);
       return true;
     },
 
-    async disableTotp(userId, byDescription) {
-      const result = await pool.query(
+    async disableTotp(userId, byDescription, db = pool) {
+      const result = await db.query(
         "UPDATE auth_totp SET disabled_at = now(), disabled_by = $2 WHERE user_id = $1 AND disabled_at IS NULL",
         [userId, byDescription],
       );
       if (result.rowCount === 0) {
         throw new AuthError("AUTH_VALIDATION", "no active TOTP enrollment", 404);
       }
-      await recordSecurityEvent(pool, deps.securitySink, {
+      await recordSecurityEvent(db, deps.securitySink, {
         type: "MFA_DISABLED",
         actorType: "OPERATOR",
         actorId: byDescription,

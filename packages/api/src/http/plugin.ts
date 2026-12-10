@@ -19,6 +19,7 @@ import { createIdempotencyService } from "./idempotency.js";
 import type { ApiRoute, RouteResult } from "./registry.js";
 import { isMutating, requiresCsrf } from "./registry.js";
 import { makeCoreRoutes, makeOpenApiRoute } from "./routes/core.js";
+import { makeOidcRoutes, type OidcHttpOptions, oidcAnonymousOperation } from "./routes/oidc.js";
 import { RateLimitError, rateLimitHeaders } from "./routes/search.js";
 import type { SourceKeyResolver } from "./source-key.js";
 
@@ -27,6 +28,7 @@ export interface ApiPluginOptions {
   readonly logger: Logger;
   /** Secure cookies (__Host- name). false only for plain-HTTP development. */
   readonly cookieSecure: boolean;
+  readonly oidc?: OidcHttpOptions;
   /**
    * Derives the opaque network-source identifier (CORE-SHOP-SECURITY-SOURCE-01)
    * from the transport-resolved peer of authenticated requests. Omitted when
@@ -90,9 +92,16 @@ export function createApiFastify(
  */
 export function createApiV1(domainRoutes: readonly ApiRoute[]) {
   return async function apiV1(fastify: FastifyInstance, options: ApiPluginOptions): Promise<void> {
-    const { application, logger, cookieSecure, sourceKey } = options;
+    const { application, logger, cookieSecure, sourceKey, oidc } = options;
     let warnedUntrustedForwarded = false;
-    const coreRoutes = makeCoreRoutes({ cookieSecure });
+    const coreRoutes = [
+      ...makeCoreRoutes({
+        cookieSecure,
+        localLoginAllowed: oidc?.config.mode !== "oidc-only",
+        ...(oidc && { oidcLogout: () => oidc.provider.endSession() }),
+      }),
+      ...makeOidcRoutes(cookieSecure, oidc),
+    ];
     const routes: ApiRoute[] = [
       ...coreRoutes,
       ...domainRoutes,
@@ -190,7 +199,7 @@ export function createApiV1(domainRoutes: readonly ApiRoute[]) {
           operation: "api.request_failed",
           request_id: request.id,
           method: request.method,
-          url: request.url,
+          url: request.url.split("?")[0],
           status,
           error: error instanceof Error ? error.message : String(error),
         });
@@ -219,7 +228,17 @@ export function createApiV1(domainRoutes: readonly ApiRoute[]) {
         assertSameOriginRequest(request);
         return anonymousContext(request.id);
       }
-      const auth = await authenticateRequest(application, request, { cookieSecure });
+      const operationId = spec?.spec.operationId;
+      if (oidcAnonymousOperation(operationId)) return anonymousContext(request.id);
+      const auth = await authenticateRequest(application, request, {
+        cookieSecure,
+        allowPendingMfa:
+          operationId === "auth_mfa_complete" ||
+          operationId === "auth_mfa_setup_start" ||
+          operationId === "auth_mfa_setup_confirm" ||
+          operationId === "auth_rotate_session" ||
+          operationId === "auth_logout",
+      });
       if (auth === null) {
         if (spec?.spec.auth === "public") return anonymousContext(request.id);
         void reply.status(401).send(
@@ -231,6 +250,9 @@ export function createApiV1(domainRoutes: readonly ApiRoute[]) {
           ),
         );
         return null;
+      }
+      if (spec?.spec.sessionOnly && auth.via !== "session") {
+        throw new ApiError("AUTH_PERMISSION_DENIED", "a browser session is required", { status: 403 });
       }
       if (spec !== undefined && auth.via === "session" && isMutating(spec.spec)) {
         // Origin assertion guards every browser-session mutation (spec §17),

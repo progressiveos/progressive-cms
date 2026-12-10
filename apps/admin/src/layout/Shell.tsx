@@ -8,6 +8,7 @@ import { useBootstrap } from "../api/bootstrap.js";
 import { apiDelete, apiGet, apiPut } from "../api/client.js";
 import type { SessionInfo } from "../api/types.js";
 import { useAuth } from "../auth/AuthContext.js";
+import { TotpSetup } from "../auth/TotpSetup.js";
 import { ConfirmDialog, Dialog } from "../design/dialog.js";
 import { Popover } from "../design/popover.js";
 import {
@@ -440,6 +441,7 @@ export function Shell(props: {
   const toast = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [totpOpen, setTotpOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -630,6 +632,20 @@ export function Shell(props: {
                 >
                   {t("account_sessions")}
                 </button>
+                {actor?.actor_type === "USER" && !actor.factors.includes("totp") ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pcms-menu__item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      accountButtonRef.current?.focus();
+                      setTotpOpen(true);
+                    }}
+                  >
+                    {t("login_mfa_setup_title")}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   role="menuitem"
@@ -704,6 +720,20 @@ export function Shell(props: {
         onClose={() => setPrefsOpen(false)}
         isUser={actor?.actor_type === "USER"}
       />
+      {totpOpen ? (
+        <Dialog
+          open={totpOpen}
+          onClose={() => setTotpOpen(false)}
+          title={t("login_mfa_setup_title")}
+        >
+          <TotpSetup
+            onDone={() => {
+              setTotpOpen(false);
+              toast(t("saved"), "success");
+            }}
+          />
+        </Dialog>
+      ) : null}
       <ConfirmDialog
         open={logoutOpen}
         onClose={() => setLogoutOpen(false)}

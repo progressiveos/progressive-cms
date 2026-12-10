@@ -1,5 +1,9 @@
 # Complete REST API map
 
+The offline OpenAPI inventory includes the base routes and the routes available only when OIDC or the assignment connector is configured. The `x-pcms-availability` field identifies those optional routes. Use the installed site's `GET /api/v1/openapi.json` to see which routes it exposes.
+
+Authenticator setup uses the current browser session and CSRF token. `POST /auth/mfa/setup` returns a pending key and enrollment ID. `POST /auth/mfa/setup/confirm` accepts the enrollment ID and six-digit code in the same session. Successful confirmation rotates the session cookie and CSRF token. Keep responses containing an enrollment key out of logs.
+
 This map covers every operation mounted by the application's REST registry, including Admin, agent, public visitor and provider callback operations. The catalogue includes the complete declared input schemas, authentication, permissions, CSRF, idempotency, body limits and response construction. Nothing is omitted because it is absent from the CLI or MCP.
 
 Use the release identified in [release-version.txt](release-version.txt). Start with [First Site](first-site.md) for a working sequence; use this map to select an exact operation and inspect its contract. The [CLI map](cli-map.md) and [MCP map](mcp-map.md) describe their own, different surfaces.
@@ -83,18 +87,18 @@ The complete fixed registry follows below. Enabled extensions can additionally c
 HTTP routes outside `/api/v1` are listed after the registry. They include health, signed preview, public files/site rendering, Admin assets and extension dispatch. They are not all REST JSON endpoints. Fastify also supplies HEAD handling for GET routes; this is not a separate application operation.
 
 <!-- interface-map:start -->
-## Fixed REST registry: 329 operations
+## Fixed REST registry: 337 operations
 
 | Area | Operations | Purpose |
 |---|---:|---|
 | [actor](#rest-actor) | 1 | Inspect the resolved actor and effective permissions before work. |
-| [auth](#rest-auth) | 7 | Browser login, MFA and session lifecycle. Service tokens use bearer authentication instead. |
+| [auth](#rest-auth) | 14 | Browser login, MFA and session lifecycle. Service tokens use bearer authentication instead. |
 | [bundle](#rest-bundle) | 4 | Validate/ingest coordinated content; async acceptance is not completed publication. |
 | [content](#rest-content) | 55 | Manage editable identities, drafts, schema definitions and localization. Read generations before CAS writes. |
 | [discovery](#rest-discovery) | 79 | Read effective contracts, rendering defaults and typed capabilities. |
 | [extensions](#rest-extensions) | 24 | Discover and manage deployed extension composition, typed operations and updates. |
 | [forms](#rest-forms) | 19 | Version definitions and run anonymous server-validated interactions; history can contain personal data. |
-| [integrations](#rest-integrations) | 25 | Configure connectors, notifications and delivery reliability; secret slots are write-only. |
+| [integrations](#rest-integrations) | 26 | Configure connectors, notifications and delivery reliability; secret slots are write-only. |
 | [interactions](#rest-interactions) | 13 | Read/moderate/export submissions, quiz runs and leads with separate scopes. |
 | [media](#rest-media) | 33 | Manage assets, folders, providers and acquisition. Import/accept before referencing managed media ids. |
 | [payments](#rest-payments) | 19 | Provider discovery, payment lifecycle, refunds and verified callbacks; mutations can move real money. |
@@ -165,6 +169,13 @@ Browser login, MFA and session lifecycle. Service tokens use bearer authenticati
 | `POST /api/v1/auth/login` | [auth_login](#auth_login) | Browser login: password (+ MFA stage), issues session cookie + CSRF token |
 | `POST /api/v1/auth/logout` | [auth_logout](#auth_logout) | Revoke the current session and clear the cookie |
 | `POST /api/v1/auth/mfa` | [auth_mfa_complete](#auth_mfa_complete) | Complete MFA for the pending session with a TOTP code |
+| `POST /api/v1/auth/mfa/setup` | [auth_mfa_setup_start](#auth_mfa_setup_start) | Create a pending TOTP enrollment from a fresh browser sign-in |
+| `POST /api/v1/auth/mfa/setup/confirm` | [auth_mfa_setup_confirm](#auth_mfa_setup_confirm) | Confirm the pending authenticator in the same browser session |
+| `POST /api/v1/auth/oidc/backchannel-logout` | [auth_oidc_backchannel](#auth_oidc_backchannel) | Receive a signed OIDC logout event |
+| `GET /api/v1/auth/oidc/callback` | [auth_oidc_callback](#auth_oidc_callback) | Resolve an OIDC authorization response |
+| `POST /api/v1/auth/oidc/link` | [auth_oidc_link](#auth_oidc_link) | Start explicit linking from a freshly authenticated local account |
+| `GET /api/v1/auth/oidc/options` | [auth_oidc_options](#auth_oidc_options) | Public browser login mode |
+| `GET /api/v1/auth/oidc/start` | [auth_oidc_start](#auth_oidc_start) | Start OIDC browser login |
 | `POST /api/v1/auth/session/rotate` | [auth_rotate_session](#auth_rotate_session) | Rotate the current session (new cookie + CSRF token); lets an already-authenticated Admin tab re-acquire its synchronizer token after a reload (M10) |
 | `GET /api/v1/auth/sessions` | [auth_list_sessions](#auth_list_sessions) | List the current user's active sessions |
 | `DELETE /api/v1/auth/sessions/{sessionId}` | [auth_revoke_session](#auth_revoke_session) | Revoke one of the current user's sessions |
@@ -217,12 +228,12 @@ Declared response schema: not declared by the registry; inspect the operation-sp
 Response construction:
 ```javascript
 const body = request.body ?? {};
-const { createProvisioningService: createProvisioningService2, createRoleService: createRoleService2 } = await import("@pcms/auth");
-const provisioning = createProvisioningService2(app.pool, {
+const { createProvisioningService, createRoleService } = await import("@pcms/auth");
+const provisioning = createProvisioningService(app.pool, {
   users: app.users,
   passwords: app.passwords,
   policy: app.passwordPolicy,
-  roles: createRoleService2(app.pool),
+  roles: createRoleService(app.pool),
   onPasswordChanged: async (userId) => {
     await app.sessions.revokeAllForUser(userId, "invite accepted");
   }
@@ -252,7 +263,7 @@ return {
 | Registry idempotency | Not annotated; do not assume durable header replay. |
 | Body limit | 1048576 bytes |
 | Source | `packages/api/src/http/routes/core.ts` |
-| Handler-local error codes (not the whole domain error set) | `API_REQUEST_INVALID` |
+| Handler-local error codes (not the whole domain error set) | `API_REQUEST_INVALID`, `AUTH_LOCAL_LOGIN_DISABLED` |
 
 Path parameters: none.
 
@@ -307,6 +318,7 @@ return {
     stage: result.stage,
     user_id: result.user.id,
     mfa_required: result.mfaRequired,
+    mfa_setup_required: result.mfaRequired && !await app.totp.hasConfirmedTotp(result.user.id),
     csrf_token: result.session.csrfToken
   }
 };
@@ -337,10 +349,14 @@ Declared response schema: not declared by the registry; inspect the operation-sp
 
 Response construction:
 ```javascript
+const oidcLogout = ctx.actor.strength.factors.includes("oidc") ? await options.oidcLogout?.().catch(() => null) : null;
 return {
   status: 200,
-  headers: { "set-cookie": serializeClearedSessionCookie(cookieConfig) },
-  body: { ok: true }
+  headers: {
+    "set-cookie": serializeClearedSessionCookie(cookieConfig),
+    "cache-control": "no-store"
+  },
+  body: { ok: true, ...oidcLogout && { oidc_logout_url: oidcLogout } }
 };
 ```
 
@@ -358,7 +374,7 @@ return {
 | Registry idempotency | Not annotated; do not assume durable header replay. |
 | Body limit | 1048576 bytes |
 | Source | `packages/api/src/http/routes/core.ts` |
-| Handler-local error codes (not the whole domain error set) | `API_REQUEST_INVALID`, `AUTH_MFA_INVALID_CODE` |
+| Handler-local error codes (not the whole domain error set) | `API_REQUEST_INVALID`, `AUTH_MFA_INVALID_CODE`, `AUTH_SESSION_INVALID` |
 
 Path parameters: none.
 
@@ -386,8 +402,378 @@ Declared response schema: not declared by the registry; inspect the operation-sp
 
 Response construction:
 ```javascript
+const rawToken = parseSessionCookie(request.headers.cookie, cookieConfig);
 const body = request.body ?? {};
-return { status: 200, body: { stage: "OK" } };
+const completed = await app.sessions.rotateSession(rawToken, { mfaAt: /* @__PURE__ */ new Date() });
+return {
+  status: 200,
+  headers: {
+    "set-cookie": serializeSessionCookie(
+      cookieConfig,
+      completed.rawToken,
+      maxAgeSeconds(completed.expiresAt)
+    ),
+    "cache-control": "no-store"
+  },
+  body: { stage: "OK", csrf_token: completed.csrfToken }
+};
+```
+
+<a id="auth_mfa_setup_start"></a>
+
+### POST /api/v1/auth/mfa/setup
+
+**auth_mfa_setup_start** — Create a pending TOTP enrollment from a fresh browser sign-in
+
+| Contract | Value |
+|---|---|
+| Authentication | Browser session cookie |
+| Declared permission | No fixed route scope; actor/domain-specific checks can still apply. |
+| Session CSRF | Required. |
+| Registry idempotency | Not annotated; do not assume durable header replay. |
+| Body limit | 1048576 bytes |
+| Source | `packages/api/src/http/routes/core.ts` |
+
+Path parameters: none.
+
+Query schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+JSON body schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+Declared response schema:
+```json
+{
+  "type": "object",
+  "required": [
+    "enrollment_id",
+    "secret_base32",
+    "otpauth_uri"
+  ],
+  "properties": {
+    "enrollment_id": {
+      "type": "string"
+    },
+    "secret_base32": {
+      "type": "string"
+    },
+    "otpauth_uri": {
+      "type": "string"
+    }
+  }
+}
+```
+
+Response construction:
+```javascript
+const sessionId = requireFreshMfaSession(ctx, app.clock.now());
+const setup = await app.totp.startEnrollment(ctx.actor.id, {
+  issuer: "Progressive CMS",
+  accountLabel: ctx.actor.id,
+  sessionId
+});
+return {
+  status: 200,
+  headers: { "cache-control": "no-store" },
+  body: {
+    enrollment_id: setup.enrollmentId,
+    secret_base32: setup.secretBase32,
+    otpauth_uri: setup.otpauthUri
+  }
+};
+```
+
+<a id="auth_mfa_setup_confirm"></a>
+
+### POST /api/v1/auth/mfa/setup/confirm
+
+**auth_mfa_setup_confirm** — Confirm the pending authenticator in the same browser session
+
+| Contract | Value |
+|---|---|
+| Authentication | Browser session cookie |
+| Declared permission | No fixed route scope; actor/domain-specific checks can still apply. |
+| Session CSRF | Required. |
+| Registry idempotency | Not annotated; do not assume durable header replay. |
+| Body limit | 1048576 bytes |
+| Source | `packages/api/src/http/routes/core.ts` |
+| Handler-local error codes (not the whole domain error set) | `AUTH_SESSION_INVALID` |
+
+Path parameters: none.
+
+Query schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+JSON body schema:
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "enrollment_id",
+    "code"
+  ],
+  "properties": {
+    "enrollment_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^[0-9]{6}$"
+    }
+  }
+}
+```
+
+Declared response schema:
+```json
+{
+  "type": "object",
+  "required": [
+    "stage",
+    "csrf_token"
+  ],
+  "properties": {
+    "stage": {
+      "const": "OK"
+    },
+    "csrf_token": {
+      "type": "string"
+    }
+  }
+}
+```
+
+Response construction:
+```javascript
+const now = app.clock.now();
+const rawToken = parseSessionCookie(request.headers.cookie, cookieConfig);
+const completed = await app.sessions.rotateSession(rawToken, { mfaAt: now });
+return {
+  status: 200,
+  headers: {
+    "set-cookie": serializeSessionCookie(
+      cookieConfig,
+      completed.rawToken,
+      maxAgeSeconds(completed.expiresAt)
+    ),
+    "cache-control": "no-store"
+  },
+  body: { stage: "OK", csrf_token: completed.csrfToken }
+};
+```
+
+<a id="auth_oidc_backchannel"></a>
+
+### POST /api/v1/auth/oidc/backchannel-logout
+
+**auth_oidc_backchannel** — Receive a signed OIDC logout event
+
+| Contract | Value |
+|---|---|
+| Authentication | public |
+| Declared permission | No fixed route scope; actor/domain-specific checks can still apply. |
+| Availability | OIDC configured |
+| Session CSRF | Not required by this route; anonymous/provider-origin checks can still apply. |
+| Registry idempotency | Not annotated; do not assume durable header replay. |
+| Body limit | 16384 bytes |
+| Source | `packages/api/src/http/routes/oidc.ts` |
+| Handler-specific input headers | `content-type` |
+
+Path parameters: none.
+
+Query schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+JSON body schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+Declared response schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+Response construction:
+```javascript
+return { status: 200, headers: noStore, body: { ok: true } };
+```
+
+<a id="auth_oidc_callback"></a>
+
+### GET /api/v1/auth/oidc/callback
+
+**auth_oidc_callback** — Resolve an OIDC authorization response
+
+| Contract | Value |
+|---|---|
+| Authentication | public |
+| Declared permission | No fixed route scope; actor/domain-specific checks can still apply. |
+| Availability | OIDC configured |
+| Session CSRF | Not required by this route; anonymous/provider-origin checks can still apply. |
+| Registry idempotency | Not annotated; do not assume durable header replay. |
+| Body limit | 1048576 bytes |
+| Source | `packages/api/src/http/routes/oidc.ts` |
+
+Path parameters: none.
+
+Query schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+JSON body schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+Declared response schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+Response construction:
+```javascript
+const headers = { ...noStore, "set-cookie": serializeClearedSessionCookie(browserCookie) };
+const callback = new URL(request.url, config.publicOrigin);
+const states = callback.searchParams.getAll("state");
+const browser = parseSessionCookie(request.headers.cookie, browserCookie);
+const attempt = await claimOidcAttempt(app.pool, states[0], browser);
+const identity = await provider.finish(callback, attempt);
+const session = await completeOidcLogin(
+  app.pool,
+  identity,
+  {
+    allowJit: config.allowJit === true,
+    ...applicationId === void 0 ? {} : { assignmentApplicationId: applicationId },
+    attemptState: attempt.state,
+    isMfaRequired: app.isMfaRequired
+  },
+  async (db, user) => {
+    if (attempt.userId !== null) return null;
+    return app.sessions.createSession(
+      user.id,
+      {
+        oidc: {
+          issuer: identity.issuer,
+          clientId: identity.clientId,
+          subject: identity.subject,
+          sid: identity.sid
+        },
+        authenticatedAt: new Date(identity.issuedAt * 1e3),
+        mfaPending: await app.isMfaRequired(user, db),
+        expiresAt: new Date(Date.now() + (config.sessionLifetimeSeconds ?? 900) * 1e3),
+        metadata: { clientClass: "browser" }
+      },
+      db
+    );
+  }
+);
+const maxAge = Math.ceil((session.expiresAt.getTime() - Date.now()) / 1e3);
+return { status: 303, headers: { ...headers, location: linkedUrl.href }, body: null };
+return {
+  status: 303,
+  headers: {
+    ...noStore,
+    location: returnUrl.href,
+    "set-cookie": serializeSessionCookie(sessionCookie, session.rawToken, maxAge)
+  },
+  body: null
+};
+return { status: 303, headers: { ...headers, location: failureUrl.href }, body: null };
+```
+
+<a id="auth_oidc_link"></a>
+
+### POST /api/v1/auth/oidc/link
+
+**auth_oidc_link** — Start explicit linking from a freshly authenticated local account
+
+| Contract | Value |
+|---|---|
+| Authentication | Browser session cookie |
+| Declared permission | No fixed route scope; actor/domain-specific checks can still apply. |
+| Availability | OIDC configured |
+| Session CSRF | Required. |
+| Registry idempotency | Not annotated; do not assume durable header replay. |
+| Body limit | 1048576 bytes |
+| Source | `packages/api/src/http/routes/oidc.ts` |
+
+Path parameters: none.
+
+Query schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+JSON body schema:
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "operator_code": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]{43}$"
+    }
+  }
+}
+```
+
+Declared response schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+Response construction:
+```javascript
+const { operator_code } = request.body;
+const { location, cookie } = await begin(app, request, {
+  ...localProof(ctx),
+  ...operator_code === void 0 ? {} : { operatorCode: operator_code }
+});
+return { status: 200, headers: { ...noStore, "set-cookie": cookie }, body: { location } };
+```
+
+<a id="auth_oidc_options"></a>
+
+### GET /api/v1/auth/oidc/options
+
+**auth_oidc_options** — Public browser login mode
+
+| Contract | Value |
+|---|---|
+| Authentication | public |
+| Declared permission | No fixed route scope; actor/domain-specific checks can still apply. |
+| Session CSRF | Not required by this route; anonymous/provider-origin checks can still apply. |
+| Registry idempotency | Not annotated; do not assume durable header replay. |
+| Body limit | 1048576 bytes |
+| Source | `packages/api/src/http/routes/oidc.ts` |
+
+Path parameters: none.
+
+Query schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+JSON body schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+Declared response schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+Response construction:
+```javascript
+return { status: 200, headers: noStore, body: { mode: options?.config.mode ?? "local" } };
+```
+
+<a id="auth_oidc_start"></a>
+
+### GET /api/v1/auth/oidc/start
+
+**auth_oidc_start** — Start OIDC browser login
+
+| Contract | Value |
+|---|---|
+| Authentication | public |
+| Declared permission | No fixed route scope; actor/domain-specific checks can still apply. |
+| Availability | OIDC configured |
+| Session CSRF | Not required by this route; anonymous/provider-origin checks can still apply. |
+| Registry idempotency | Not annotated; do not assume durable header replay. |
+| Body limit | 1048576 bytes |
+| Source | `packages/api/src/http/routes/oidc.ts` |
+
+Path parameters: none.
+
+Query schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+JSON body schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+Declared response schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+Response construction:
+```javascript
+const { location, cookie } = await begin(app, request);
+return {
+  status: 303,
+  headers: { ...noStore, location, "set-cookie": cookie },
+  body: null
+};
+return { status: 303, headers: { ...noStore, location: failureUrl.href }, body: null };
 ```
 
 <a id="auth_rotate_session"></a>
@@ -421,10 +807,19 @@ const rotated = await app.sessions.rotateSession(rawToken);
 return {
   status: 200,
   headers: {
-    "set-cookie": serializeSessionCookie(cookieConfig, rotated.rawToken, maxAgeSeconds()),
+    "set-cookie": serializeSessionCookie(
+      cookieConfig,
+      rotated.rawToken,
+      maxAgeSeconds(rotated.expiresAt)
+    ),
     "cache-control": "no-store"
   },
-  body: { user_id: rotated.userId, csrf_token: rotated.csrfToken }
+  body: {
+    user_id: rotated.userId,
+    csrf_token: rotated.csrfToken,
+    mfa_required: ctx.actor.mfaPending === true,
+    mfa_setup_required: ctx.actor.mfaPending === true && !await app.totp.hasConfirmedTotp(rotated.userId)
+  }
 };
 ```
 
@@ -453,7 +848,7 @@ Declared response schema: not declared by the registry; inspect the operation-sp
 
 Response construction:
 ```javascript
-const sessionId = requireUserId(ctx);
+const sessionId = requireSessionId(ctx);
 const sessions = await app.sessions.listActiveSessions(ctx.actor.id);
 return {
   status: 200,
@@ -9496,6 +9891,7 @@ Configure connectors, notifications and delivery reliability; secret slots are w
 | `DELETE /api/v1/integrations/instances/{instanceId}/secrets/{key}` | [clear_instance_secret](#clear_instance_secret) | Remove a stored Admin-managed runtime secret (editorial data is kept; the connector falls back to env/file refs). Requires integrations.secrets.manage. |
 | `PUT /api/v1/integrations/instances/{instanceId}/secrets/{key}` | [set_instance_secret](#set_instance_secret) | Store an Admin-managed runtime secret VALUE for a connector requirement (write-only, encrypted at rest, never returned). Requires integrations.secrets.manage. |
 | `POST /api/v1/integrations/instances/{instanceId}/test` | [test_instance](#test_instance) | Privileged safe connection probe (audited) |
+| `PUT /api/v1/integrations/progressive-id/assignments/{assignmentId}` | [auth_oidc_assignment_apply](#auth_oidc_assignment_apply) | Apply a Progressive ID Human assignment (wire v1) |
 | `GET /api/v1/mail/settings` | [get_mail_settings](#get_mail_settings) | Admin-managed SMTP settings, sanitized (never returns the password — only whether one is stored). |
 | `PUT /api/v1/mail/settings` | [update_mail_settings](#update_mail_settings) | Save Admin-managed SMTP settings. Enabling verifies the connection before persisting. The write-only password may be replaced, cleared, or kept for the same connection and username. |
 | `POST /api/v1/mail/test` | [test_mail_transport](#test_mail_transport) | Probe the configured transport (with `to`, send one test message), or probe unsaved connection settings. A stored password is reused only for the same SMTP connection and username. |
@@ -10581,6 +10977,189 @@ return handle(
   ctx,
   (a, c) => testIntegrationInstance(a, c, { instance_id: params.instanceId })
 );
+```
+
+<a id="auth_oidc_assignment_apply"></a>
+
+### PUT /api/v1/integrations/progressive-id/assignments/{assignmentId}
+
+**auth_oidc_assignment_apply** — Apply a Progressive ID Human assignment (wire v1)
+
+| Contract | Value |
+|---|---|
+| Authentication | Dedicated Progressive ID connector bearer |
+| Declared permission | No fixed route scope; actor/domain-specific checks can still apply. |
+| Availability | OIDC assignment connector configured |
+| Session CSRF | Not required by this route; anonymous/provider-origin checks can still apply. |
+| Registry idempotency | Not annotated; do not assume durable header replay. |
+| Body limit | 4096 bytes |
+| Source | `packages/api/src/http/routes/oidc.ts` |
+| Handler-specific input headers | `idempotency-key` |
+
+Path parameters: `assignmentId`.
+
+Explicit path schema:
+```json
+{
+  "type": "object",
+  "required": [
+    "assignmentId"
+  ],
+  "properties": {
+    "assignmentId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}
+```
+
+Query schema: not declared by the registry; inspect the operation-specific notes and response mapping.
+
+JSON body schema:
+```json
+{
+  "type": "object",
+  "required": [
+    "applicationId",
+    "principalId",
+    "kind",
+    "issuer",
+    "subject",
+    "state",
+    "mode",
+    "assignmentVersion"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "applicationId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "principalId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "kind": {
+      "const": "HUMAN"
+    },
+    "issuer": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "subject": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[^\\u0000]+$"
+    },
+    "state": {
+      "enum": [
+        "ASSIGNED",
+        "SUSPENDED",
+        "REVOKED"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "JIT",
+        "APPLICATION_API",
+        "EXISTING_ACCOUNT_LINK"
+      ]
+    },
+    "assignmentVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    }
+  }
+}
+```
+
+Declared response schema:
+```json
+{
+  "type": "object",
+  "required": [
+    "assignmentId",
+    "assignmentVersion",
+    "status"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "assignmentId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "assignmentVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "status": {
+      "enum": [
+        "LINKED",
+        "PROVISIONED",
+        "PENDING",
+        "NOT_REQUIRED"
+      ]
+    },
+    "targetAccountRef": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9._~:@-]+$"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "status": {
+          "enum": [
+            "LINKED",
+            "PROVISIONED"
+          ]
+        }
+      },
+      "required": [
+        "targetAccountRef"
+      ]
+    },
+    {
+      "properties": {
+        "status": {
+          "enum": [
+            "PENDING",
+            "NOT_REQUIRED"
+          ]
+        }
+      },
+      "not": {
+        "required": [
+          "targetAccountRef"
+        ]
+      }
+    }
+  ]
+}
+```
+
+Response construction:
+```javascript
+const { assignmentId } = request.params;
+const { state, kind, ...input } = request.body;
+return {
+  status: 200,
+  headers: noStore,
+  body: await applyOidcAssignment(app.pool, {
+    ...input,
+    assignmentId,
+    clientId: config.clientId,
+    status: state,
+    requestId: ctx.requestId
+  })
+};
 ```
 
 <a id="get_mail_settings"></a>

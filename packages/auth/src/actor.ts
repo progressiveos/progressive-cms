@@ -14,7 +14,13 @@ export type ActorType =
   /** PREPUBLIC §5: unauthenticated guest identity on public mutations. */
   | "GUEST";
 
-export type AuthFactor = "password" | "totp" | "recovery_code" | "access_token" | "local_operator";
+export type AuthFactor =
+  | "password"
+  | "oidc"
+  | "totp"
+  | "recovery_code"
+  | "access_token"
+  | "local_operator";
 
 /** How strongly the principal authenticated, and when. */
 export interface AuthStrength {
@@ -31,6 +37,8 @@ export interface AuthStrength {
 export interface ActorContext {
   /** Server-resolved bearer identity for constrained credential delegation. */
   readonly accessTokenId?: string;
+  /** Available only in the MFA completion, rotation and logout flow. */
+  readonly mfaPending?: true;
   readonly type: ActorType;
   /** Immutable internal id: user_id, service account id, or a synthetic id. */
   readonly id: string;

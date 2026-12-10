@@ -1,8 +1,8 @@
 {
   "schema": "pcms-public-source/1",
   "channel": "Public Beta",
-  "version": "1.0.0-rc.40",
-  "core": "15607a8ca58e305af942e1fb82165cc6918610b6",
+  "version": "1.0.0-rc.41",
+  "core": "ad3a1788b8c41a4f331a6fa6615e0e08d66fd77e",
   "extensions": "d4b7f003668c79c395d0569f7c7c840a56568b1c",
-  "docs": "09f9b84b2f160147a9a6f39cbeeaf7d9a90dab3c"
+  "docs": "7a1098a398a9efed4ef40e5ef940acbca32bb55c"
 }

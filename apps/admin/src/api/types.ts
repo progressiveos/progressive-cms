@@ -12,6 +12,7 @@ export interface LoginResponse {
   readonly stage: "PASSWORD_OK" | "PASSWORD_OK_PENDING_MFA";
   readonly user_id: string;
   readonly mfa_required: boolean;
+  readonly mfa_setup_required?: boolean;
   readonly csrf_token: string;
 }
 

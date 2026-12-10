@@ -17,13 +17,14 @@ import type { ActorInfo, LoginResponse } from "../api/types.js";
 type AuthState =
   | { readonly status: "loading" }
   | { readonly status: "anonymous" }
-  | { readonly status: "mfa"; readonly userId: string }
+  | { readonly status: "mfa"; readonly userId: string; readonly setupRequired: boolean }
   | { readonly status: "authed"; readonly actor: ActorInfo };
 
 interface AuthApi {
   readonly state: AuthState;
   readonly login: (email: string, password: string) => Promise<void>;
   readonly confirmMfa: (code: string) => Promise<void>;
+  readonly confirmTotpSetup: (enrollmentId: string, code: string) => Promise<void>;
   readonly logout: () => Promise<void>;
   /** True when the actor holds every listed permission key. */
   readonly can: (...permissions: readonly string[]) => boolean;
@@ -55,15 +56,23 @@ export function AuthProvider(props: { readonly children: ReactNode }) {
     let cancelled = false;
     const bootstrap = async () => {
       try {
-        await apiGet<ActorInfo>("/actor");
-      } catch {
-        if (!cancelled) setState({ status: "anonymous" });
-        return;
-      }
-      try {
-        const rotated = await apiPost<LoginResponse>("/auth/session/rotate");
+        const rotated = await apiPost<{
+          csrf_token: string;
+          mfa_required: boolean;
+          mfa_setup_required?: boolean;
+          user_id: string;
+        }>("/auth/session/rotate");
+        if (cancelled) return;
         setCsrfToken(rotated.csrf_token);
-        if (!cancelled) await enter();
+        if (rotated.mfa_required) {
+          setState({
+            status: "mfa",
+            userId: rotated.user_id,
+            setupRequired: rotated.mfa_setup_required === true,
+          });
+          return;
+        }
+        await enter();
       } catch {
         if (!cancelled) setState({ status: "anonymous" });
       }
@@ -91,7 +100,11 @@ export function AuthProvider(props: { readonly children: ReactNode }) {
       const result = await apiPost<LoginResponse>("/auth/login", { email, password });
       if (result.stage === "PASSWORD_OK_PENDING_MFA") {
         setCsrfToken(result.csrf_token);
-        setState({ status: "mfa", userId: result.user_id });
+        setState({
+          status: "mfa",
+          userId: result.user_id,
+          setupRequired: result.mfa_setup_required === true,
+        });
         return;
       }
       setCsrfToken(result.csrf_token);
@@ -102,7 +115,20 @@ export function AuthProvider(props: { readonly children: ReactNode }) {
 
   const confirmMfa = useCallback(
     async (code: string) => {
-      await apiPost("/auth/mfa", { code });
+      const result = await apiPost<{ csrf_token: string }>("/auth/mfa", { code });
+      setCsrfToken(result.csrf_token);
+      await enter();
+    },
+    [enter],
+  );
+
+  const confirmTotpSetup = useCallback(
+    async (enrollmentId: string, code: string) => {
+      const result = await apiPost<{ csrf_token: string }>("/auth/mfa/setup/confirm", {
+        enrollment_id: enrollmentId,
+        code,
+      });
+      setCsrfToken(result.csrf_token);
       await enter();
     },
     [enter],
@@ -110,7 +136,14 @@ export function AuthProvider(props: { readonly children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      await apiPost("/auth/logout");
+      const result = await apiPost<{ oidc_logout_url?: string }>("/auth/logout");
+      if (result.oidc_logout_url) {
+        window.location.assign(result.oidc_logout_url);
+      } else {
+        const url = new URL(window.location.href);
+        url.searchParams.set("oidc", "signed-out");
+        window.history.replaceState(window.history.state, "", url);
+      }
     } finally {
       setCsrfToken(null);
       setState({ status: "anonymous" });
@@ -122,13 +155,14 @@ export function AuthProvider(props: { readonly children: ReactNode }) {
       state,
       login,
       confirmMfa,
+      confirmTotpSetup,
       logout,
       can: (...permissions) => {
         if (state.status !== "authed") return false;
         return permissions.every((permission) => state.actor.permissions.includes(permission));
       },
     }),
-    [state, login, confirmMfa, logout],
+    [state, login, confirmMfa, confirmTotpSetup, logout],
   );
 
   return <AuthContext.Provider value={api}>{props.children}</AuthContext.Provider>;

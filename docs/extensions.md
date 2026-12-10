@@ -103,6 +103,8 @@ Server permissions remain authoritative; this client adds no login flow or grant
 
 ## Admin contribution screen continuity
 
+Register dictionaries with `api.translations({ ru, en })` before reading labels with `api.t(...)` or registering menu items that use those labels. The Admin host applies dictionaries during registration so labels can appear translated on the first render.
+
 Keep an `AdminRoute.load` function stable while its registered screen is unchanged. The Admin host preserves the component identity for an unchanged loader, so locale changes, query-only updates and extension-registry rerenders do not by themselves remount an already loaded screen, clear its local React state or restart lazy loading. A replacement loader loads as a new screen. Authentication and route-permission checks continue to apply, and disabling an extension removes its registered contribution through the normal lifecycle refresh.
 
 [Documentation index](index.md)

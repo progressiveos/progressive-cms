@@ -257,6 +257,53 @@ function semanticIssues(doc: Record<string, unknown>): ConfigIssue[] {
     checkRef("mail.usernameSecretRef", mail.usernameSecretRef);
     checkRef("mail.passwordSecretRef", mail.passwordSecretRef);
   }
+  const auth = doc.auth as AppConfig["auth"];
+  if (
+    (auth?.mfa?.policy === "REQUIRED_ALL" || auth?.mfa?.policy === "REQUIRED_PRIVILEGED") &&
+    auth.mfa.totpEncryptionKeySecretRef === undefined
+  ) {
+    issues.push({
+      path: "auth.mfa.totpEncryptionKeySecretRef",
+      message: "required when the site enforces MFA",
+    });
+  }
+  checkRef("auth.mfa.totpEncryptionKeySecretRef", auth?.mfa?.totpEncryptionKeySecretRef);
+  const oidc = auth?.oidc;
+  if (oidc !== undefined) {
+    checkRef("auth.oidc.clientSecretRef", oidc.clientSecretRef);
+    checkRef("auth.oidc.assignmentConnectorSecretRef", oidc.assignmentConnectorSecretRef);
+    if (oidc.assignmentConnectorSecretRef !== undefined && oidc.assignmentApplicationId === undefined) {
+      issues.push({ path: "auth.oidc.assignmentApplicationId", message: "required for the assignment connector" });
+    }
+    if (oidc.assignmentApplicationId !== undefined && oidc.assignmentConnectorSecretRef === undefined) {
+      issues.push({ path: "auth.oidc.assignmentConnectorSecretRef", message: "required for the assignment connector" });
+    }
+    if (oidc.assignmentConnectorSecretRef === oidc.clientSecretRef) {
+      issues.push({ path: "auth.oidc.assignmentConnectorSecretRef", message: "must differ from the OIDC client secret reference" });
+    }
+
+    const issuer = URL.parse(oidc.issuer);
+    if (
+      issuer?.protocol !== "https:" ||
+      issuer.username ||
+      issuer.password ||
+      issuer.search ||
+      issuer.hash ||
+      issuer.href.replace(/\/$/, "") !== oidc.issuer
+    ) {
+      issues.push({ path: "auth.oidc.issuer", message: "must be a canonical HTTPS issuer URL" });
+    }
+    const origin = URL.parse(oidc.publicOrigin);
+    if (origin?.protocol !== "https:" || origin.origin !== oidc.publicOrigin) {
+      issues.push({ path: "auth.oidc.publicOrigin", message: "must be an exact HTTPS origin" });
+    }
+    if (oidc.clientId.trim() === "" || oidc.clientId.includes("\0")) {
+      issues.push({ path: "auth.oidc.clientId", message: "must identify an OIDC client" });
+    }
+    if (!(httpDoc?.cookieSecure ?? doc.nodeEnv === "production")) {
+      issues.push({ path: "http.cookieSecure", message: "must be enabled for OIDC" });
+    }
+  }
   // Runtime secret store key (PCMS-OPS-T131).
   const integrations = doc.integrations as Record<string, unknown> | undefined;
   if (integrations !== undefined) {
@@ -318,6 +365,7 @@ function toTypedConfig(doc: Record<string, unknown>): AppConfig {
       ...(sslCaFile === undefined ? {} : { sslCaFile }),
     },
     log: { level: log.level as LogLevel },
+    ...(doc.auth === undefined ? {} : { auth: doc.auth as NonNullable<AppConfig["auth"]> }),
     secrets: doc.secrets as AppConfig["secrets"],
   };
   const media = doc.media as Record<string, unknown> | undefined;

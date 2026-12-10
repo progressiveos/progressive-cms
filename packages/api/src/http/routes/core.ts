@@ -3,8 +3,6 @@
 // M08 services — the transport never re-implements login/throttle/CSRF
 // (owner instructions #15/#18/#19).
 import {
-  createProvisioningService,
-  createRoleService,
   DEFAULT_SESSION_TIMEOUTS,
   parseSessionCookie,
   serializeClearedSessionCookie,
@@ -22,19 +20,37 @@ import type { ApiRoute } from "../registry.js";
 
 export interface CoreRouteOptions {
   readonly cookieSecure: boolean;
+  readonly localLoginAllowed?: boolean;
+  readonly oidcLogout?: () => Promise<string | null>;
 }
 
-function maxAgeSeconds(): number {
-  return DEFAULT_SESSION_TIMEOUTS.absoluteTimeoutMilliseconds / 1000;
+function maxAgeSeconds(expiresAt?: Date): number {
+  const remaining =
+    expiresAt === undefined
+      ? DEFAULT_SESSION_TIMEOUTS.absoluteTimeoutMilliseconds
+      : expiresAt.getTime() - Date.now();
+  return Math.max(0, Math.ceil(remaining / 1000));
 }
 
-function requireUserId(ctx: OperationContext): string {
+function requireSessionId(ctx: OperationContext): string {
   if (ctx.actor.type !== "USER" || ctx.actor.sessionId === null) {
     throw new ApiError("AUTH_SESSION_INVALID", "this endpoint requires a browser session", {
       status: 403,
     });
   }
   return ctx.actor.sessionId;
+}
+
+const MFA_SETUP_FRESH_MILLISECONDS = 5 * 60 * 1000;
+
+function requireFreshMfaSession(ctx: OperationContext, now: Date): string {
+  const sessionId = requireSessionId(ctx);
+  if (now.getTime() - ctx.actor.strength.authenticatedAt.getTime() > MFA_SETUP_FRESH_MILLISECONDS) {
+    throw new ApiError("AUTH_STEP_UP_REQUIRED", "sign in again to set up your authenticator", {
+      status: 403,
+    });
+  }
+  return sessionId;
 }
 
 /** Session lifecycle + server contract + current actor. */
@@ -61,6 +77,9 @@ export function makeCoreRoutes(options: CoreRouteOptions): ApiRoute[] {
         },
       },
       async handle(app, _ctx, request) {
+        if (options.localLoginAllowed === false) {
+          throw new ApiError("AUTH_LOCAL_LOGIN_DISABLED", "local login disabled", { status: 403 });
+        }
         const body = (request.body ?? {}) as { email?: unknown; password?: unknown };
         if (typeof body.email !== "string" || typeof body.password !== "string") {
           throw new ApiError("API_REQUEST_INVALID", "email and password are required", {
@@ -89,8 +108,100 @@ export function makeCoreRoutes(options: CoreRouteOptions): ApiRoute[] {
             stage: result.stage,
             user_id: result.user.id,
             mfa_required: result.mfaRequired,
+            mfa_setup_required:
+              result.mfaRequired && !(await app.totp.hasConfirmedTotp(result.user.id)),
             csrf_token: result.session.csrfToken,
           },
+        };
+      },
+    },
+    {
+      spec: {
+        method: "POST",
+        url: "/auth/mfa/setup",
+        operationId: "auth_mfa_setup_start",
+        summary: "Create a pending TOTP enrollment from a fresh browser sign-in",
+        tag: "auth",
+        auth: "authenticated",
+        sessionOnly: true,
+        csrf: true,
+        responseSchema: {
+          type: "object",
+          required: ["enrollment_id", "secret_base32", "otpauth_uri"],
+          properties: {
+            enrollment_id: { type: "string" },
+            secret_base32: { type: "string" },
+            otpauth_uri: { type: "string" },
+          },
+        },
+      },
+      async handle(app, ctx) {
+        const sessionId = requireFreshMfaSession(ctx, app.clock.now());
+        const setup = await app.totp.startEnrollment(ctx.actor.id, {
+          issuer: "Progressive CMS",
+          accountLabel: ctx.actor.id,
+          sessionId,
+        });
+        return {
+          status: 200,
+          headers: { "cache-control": "no-store" },
+          body: {
+            enrollment_id: setup.enrollmentId,
+            secret_base32: setup.secretBase32,
+            otpauth_uri: setup.otpauthUri,
+          },
+        };
+      },
+    },
+    {
+      spec: {
+        method: "POST",
+        url: "/auth/mfa/setup/confirm",
+        operationId: "auth_mfa_setup_confirm",
+        summary: "Confirm the pending authenticator in the same browser session",
+        tag: "auth",
+        auth: "authenticated",
+        sessionOnly: true,
+        csrf: true,
+        bodySchema: {
+          type: "object",
+          additionalProperties: false,
+          required: ["enrollment_id", "code"],
+          properties: {
+            enrollment_id: { type: "string", pattern: "^[A-Za-z0-9_-]{43}$" },
+            code: { type: "string", pattern: "^[0-9]{6}$" },
+          },
+        },
+        responseSchema: {
+          type: "object",
+          required: ["stage", "csrf_token"],
+          properties: { stage: { const: "OK" }, csrf_token: { type: "string" } },
+        },
+      },
+      async handle(app, ctx, request) {
+        const now = app.clock.now();
+        const sessionId = requireFreshMfaSession(ctx, now);
+        const rawToken = parseSessionCookie(request.headers.cookie, cookieConfig);
+        if (rawToken === null) {
+          throw new ApiError("AUTH_SESSION_INVALID", "no session cookie", { status: 401 });
+        }
+        const { code, enrollment_id } = request.body as { code: string; enrollment_id: string };
+        await app.totp.confirmEnrollment(ctx.actor.id, code, {
+          now,
+          enrollment: { sessionId, id: enrollment_id },
+        });
+        const completed = await app.sessions.rotateSession(rawToken, { mfaAt: now });
+        return {
+          status: 200,
+          headers: {
+            "set-cookie": serializeSessionCookie(
+              cookieConfig,
+              completed.rawToken,
+              maxAgeSeconds(completed.expiresAt),
+            ),
+            "cache-control": "no-store",
+          },
+          body: { stage: "OK", csrf_token: completed.csrfToken },
         };
       },
     },
@@ -157,7 +268,11 @@ export function makeCoreRoutes(options: CoreRouteOptions): ApiRoute[] {
         },
       },
       async handle(app, ctx, request) {
-        const sessionId = requireUserId(ctx);
+        requireSessionId(ctx);
+        const rawToken = parseSessionCookie(request.headers.cookie, cookieConfig);
+        if (rawToken === null) {
+          throw new ApiError("AUTH_SESSION_INVALID", "no session cookie", { status: 401 });
+        }
         const body = (request.body ?? {}) as { code?: unknown };
         if (typeof body.code !== "string") {
           throw new ApiError("API_REQUEST_INVALID", "code is required", { status: 400 });
@@ -166,8 +281,19 @@ export function makeCoreRoutes(options: CoreRouteOptions): ApiRoute[] {
         if (!valid) {
           throw new ApiError("AUTH_MFA_INVALID_CODE", "invalid MFA code", { status: 401 });
         }
-        await app.sessions.markMfaSatisfied(sessionId);
-        return { status: 200, body: { stage: "OK" } };
+        const completed = await app.sessions.rotateSession(rawToken, { mfaAt: new Date() });
+        return {
+          status: 200,
+          headers: {
+            "set-cookie": serializeSessionCookie(
+              cookieConfig,
+              completed.rawToken,
+              maxAgeSeconds(completed.expiresAt),
+            ),
+            "cache-control": "no-store",
+          },
+          body: { stage: "OK", csrf_token: completed.csrfToken },
+        };
       },
     },
     {
@@ -180,18 +306,19 @@ export function makeCoreRoutes(options: CoreRouteOptions): ApiRoute[] {
         auth: "authenticated",
         csrf: true,
       },
-      async handle(app, _ctx, request) {
-        const rawToken = parseSessionCookie(request.headers.cookie, cookieConfig);
-        if (rawToken !== null) {
-          const resolved = await app.sessions.resolveSession(rawToken);
-          if (resolved !== null) {
-            await app.sessions.revokeSession(resolved.session.id, "logout via REST");
-          }
-        }
+      async handle(app, ctx) {
+        const sessionId = requireSessionId(ctx);
+        await app.sessions.revokeSession(sessionId, "logout via REST");
+        const oidcLogout = ctx.actor.strength.factors.includes("oidc")
+          ? await options.oidcLogout?.().catch(() => null)
+          : null;
         return {
           status: 200,
-          headers: { "set-cookie": serializeClearedSessionCookie(cookieConfig) },
-          body: { ok: true },
+          headers: {
+            "set-cookie": serializeClearedSessionCookie(cookieConfig),
+            "cache-control": "no-store",
+          },
+          body: { ok: true, ...(oidcLogout && { oidc_logout_url: oidcLogout }) },
         };
       },
     },
@@ -212,22 +339,30 @@ export function makeCoreRoutes(options: CoreRouteOptions): ApiRoute[] {
         csrf: false,
       },
       async handle(app, ctx, request) {
-        const sessionId = requireUserId(ctx);
+        requireSessionId(ctx);
         const rawToken = parseSessionCookie(request.headers.cookie, cookieConfig);
         if (rawToken === null) {
           throw new ApiError("AUTH_SESSION_INVALID", "no session cookie", { status: 401 });
         }
-        // M08 rotation semantics (spec §31): the old session row is revoked
-        // atomically and the fresh one carries the same authentication
-        // strength — a stale cookie can never rotate.
+        // Rotation replaces the credential and preserves authentication strength.
         const rotated = await app.sessions.rotateSession(rawToken);
         return {
           status: 200,
           headers: {
-            "set-cookie": serializeSessionCookie(cookieConfig, rotated.rawToken, maxAgeSeconds()),
+            "set-cookie": serializeSessionCookie(
+              cookieConfig,
+              rotated.rawToken,
+              maxAgeSeconds(rotated.expiresAt),
+            ),
             "cache-control": "no-store",
           },
-          body: { user_id: rotated.userId, csrf_token: rotated.csrfToken },
+          body: {
+            user_id: rotated.userId,
+            csrf_token: rotated.csrfToken,
+            mfa_required: ctx.actor.mfaPending === true,
+            mfa_setup_required:
+              ctx.actor.mfaPending === true && !(await app.totp.hasConfirmedTotp(rotated.userId)),
+          },
         };
       },
     },
@@ -241,7 +376,7 @@ export function makeCoreRoutes(options: CoreRouteOptions): ApiRoute[] {
         auth: "authenticated",
       },
       async handle(app, ctx) {
-        const sessionId = requireUserId(ctx);
+        const sessionId = requireSessionId(ctx);
         const sessions = await app.sessions.listActiveSessions(ctx.actor.id);
         return {
           status: 200,
@@ -273,7 +408,7 @@ export function makeCoreRoutes(options: CoreRouteOptions): ApiRoute[] {
         },
       },
       async handle(app, ctx, request) {
-        requireUserId(ctx);
+        requireSessionId(ctx);
         const params = request.params as { sessionId: string };
         const sessions = await app.sessions.listActiveSessions(ctx.actor.id);
         if (!sessions.some((session) => session.id === params.sessionId)) {

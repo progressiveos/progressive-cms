@@ -10,6 +10,7 @@ import {
 import { useAuth } from "./auth/AuthContext.js";
 import { InviteAcceptScreen } from "./auth/InviteAcceptScreen.js";
 import { LoginScreen } from "./auth/LoginScreen.js";
+import { OidcLinkScreen } from "./auth/OidcLinkScreen.js";
 import { EmptyState, Spinner } from "./design/ui.js";
 import { useExtensionContributions } from "./extension/contributions.js";
 import { type AdminRoute, extensionRoutes } from "./extension/registry.js";
@@ -226,6 +227,9 @@ export function App() {
     return <LoginScreen />;
   }
 
+  if (route.segments[0] === "oidc-link") {
+    return <OidcLinkScreen operatorCode={route.segments[1]} />;
+  }
   const extensionMatch = extensionRoutes()
     .map((registered) => ({ registered, params: matchRoute(registered.pattern, route.segments) }))
     .find((candidate) => candidate.params !== null);

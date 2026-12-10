@@ -102,10 +102,26 @@ function operationFor(route: ApiRoute): Record<string, unknown> {
     };
   }
   if (spec.auth === "authenticated") {
-    operation.security =
-      spec.csrf === true
+    operation.security = spec.sessionOnly
+      ? [{ cookieAuth: [] }]
+      : spec.csrf === true
         ? [{ cookieAuth: [] }, { bearerAuth: [] }]
         : [{ bearerAuth: [] }, { cookieAuth: [] }];
+  }
+  if (spec.availability !== undefined) operation["x-pcms-availability"] = spec.availability;
+  if (spec.assignmentConnector) {
+    operation.security = [{ assignmentConnectorAuth: [] }];
+    operation.parameters = [
+      ...parameters,
+      {
+        name: "Idempotency-Key",
+        in: "header",
+        required: true,
+        description:
+          "The exact assignmentId:assignmentVersion key. Replays return the recorded receipt.",
+        schema: { type: "string" },
+      },
+    ];
   }
   // The enforced permission key is part of the machine contract: clients gate
   // UI affordances on it instead of probing endpoints.
@@ -186,6 +202,16 @@ export function buildOpenApiDocument(routes: readonly ApiRoute[], options: OpenA
     ],
     components: {
       securitySchemes: {
+        ...(routes.some((route) => route.spec.assignmentConnector)
+          ? {
+              assignmentConnectorAuth: {
+                type: "http",
+                scheme: "bearer",
+                description:
+                  "Dedicated Progressive ID Application Assignment connector credential.",
+              },
+            }
+          : {}),
         bearerAuth: {
           type: "http",
           scheme: "bearer",

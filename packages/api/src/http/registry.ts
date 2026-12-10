@@ -29,6 +29,12 @@ export interface RouteSpec {
     | "bundle";
   /** "public" endpoints are the documented anonymous allowlist (spec §135). */
   readonly auth: "public" | "authenticated";
+  /** Human browser cookie is the only accepted authentication transport. */
+  readonly sessionOnly?: true;
+  /** Additional configuration needed to mount a route. */
+  readonly availability?: "oidc" | "assignment-connector";
+  /** Dedicated ID Core bearer checked by the assignment handler. */
+  readonly assignmentConnector?: true;
   /**
    * CSRF synchronizer override (spec §17). Session-authenticated mutations
    * REQUIRE the X-PCMS-CSRF token by default (see requiresCsrf); `false`

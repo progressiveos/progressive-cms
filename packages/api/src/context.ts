@@ -51,6 +51,7 @@ import {
   createUserIdentityService,
   isRegisteredPermission,
   type MachineIdentityService,
+  type MfaRequirementGate,
   mfaRequiredFor,
   type PasswordCredentialService,
   type PasswordPolicy,
@@ -402,9 +403,7 @@ export interface ApplicationServicesInput {
   readonly totpEncryptionKey?: string;
   /**
    * MFA policy mode (M08 spec §23). Optional; composition passes
-   * config.auth?.mfa?.policy. Default OPTIONAL — REQUIRED_* modes need an
-   * enrolled TOTP factor (enrollment surface pending) and would lock
-   * operators out if defaulted on.
+   * config.auth?.mfa?.policy. Default OPTIONAL lets users enroll themselves.
    */
   readonly mfaPolicy?: "OPTIONAL" | "REQUIRED_PRIVILEGED" | "REQUIRED_ALL";
   /** SEO indexing environment (fail-secure default: development, noindex). */
@@ -567,6 +566,7 @@ export interface ApplicationServices {
   readonly sessions: SessionService;
   readonly totp: TotpService;
   readonly authentication: AuthenticationService;
+  readonly isMfaRequired: MfaRequirementGate;
   readonly machineIdentity: MachineIdentityService;
   readonly actorResolver: ActorResolver;
   readonly authorization: AuthorizationService;
@@ -1067,29 +1067,32 @@ export function createApplicationServices(input: ApplicationServicesInput): Appl
     throttle,
     ...(input.totpEncryptionKey === undefined ? {} : { encryptionKey: input.totpEncryptionKey }),
   });
-  // MFA policy gate (spec §23/§24) — the policy now reaches the login flow.
-  // Default OPTIONAL on purpose: REQUIRED_* modes demand an enrolled TOTP
-  // factor, and enabling them before an enrollment surface exists would lock
-  // every operator out instead of hardening the install.
+  // An enrolled user keeps the factor even when policy leaves enrollment optional.
   const mfaPolicy = input.mfaPolicy ?? "OPTIONAL";
+  const isMfaRequired: MfaRequirementGate = async (user, db) => {
+    if (mfaPolicy === "REQUIRED_ALL") return true;
+    if (await totp.hasConfirmedTotp(user.id, db)) return true;
+    if (mfaPolicy === "OPTIONAL") return false;
+    const { createRoleService } = await import("@pcms/auth");
+    const roles = createRoleService(pool);
+    const [roleKeys, permissions] = await Promise.all([
+      roles.userRoleKeys(user.id, db),
+      roles.userPermissions(user.id, db),
+    ]);
+    return mfaRequiredFor({ policy: mfaPolicy, roleKeys, permissions });
+  };
   const authentication = createAuthenticationService(pool, {
     users,
     passwords,
     throttle,
     sessions,
-    isMfaRequired: async (user) => {
-      if (mfaPolicy === "OPTIONAL") return false;
-      const { createRoleService } = await import("@pcms/auth");
-      const roles = createRoleService(pool);
-      const [roleKeys, permissions] = await Promise.all([
-        roles.userRoleKeys(user.id),
-        roles.userPermissions(user.id),
-      ]);
-      return mfaRequiredFor({ policy: mfaPolicy, roleKeys, permissions });
-    },
+    isMfaRequired,
   });
   const machineIdentity = createMachineIdentityService(pool);
-  const actorResolver = createActorResolver(pool, { users });
+  const actorResolver = createActorResolver(pool, {
+    users,
+    isMfaRequired,
+  });
   const authorization = createAuthorizationService();
 
   // --- content/blocks (M02). ---
@@ -3329,6 +3332,7 @@ export function createApplicationServices(input: ApplicationServicesInput): Appl
     sessions,
     totp,
     authentication,
+    isMfaRequired,
     machineIdentity,
     actorResolver,
     authorization,

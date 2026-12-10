@@ -2,9 +2,9 @@
 //
 // Payload shape rules per item type, mirroring the theme-side contract
 // (Theme Contract §22–§24) so malformed data never reaches a renderer.
-// External URL safety (spec §7): schemes http/https only, `javascript:` and
-// friends are rejected, `_blank` gets a safe rel policy applied on write.
-import { isStableId } from "@pcms/core";
+// URL safety (spec §7): http(s) or a path from the site root. `_blank`
+// gets a safe rel policy applied on write.
+import { isSiteRootedHref, isStableId } from "@pcms/core";
 import { NavigationError } from "./errors.js";
 import {
   type ActionTarget,
@@ -38,8 +38,10 @@ const PHONE_PATTERN = /^(\+[0-9][0-9 ()-]{0,19}|0[0-9 ()-]{1,19})$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SAFE_REL: readonly ExternalRelToken[] = ["noopener", "noreferrer"];
 
-/** True when the URL scheme is an allowed navigation scheme (http/https). */
+/** Accepts absolute HTTP(S) URLs and paths from the current site's root. */
 export function isAllowedExternalUrl(url: string): boolean {
+  if (url.length > 2048) return false;
+  if (isSiteRootedHref(url)) return true;
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -49,7 +51,7 @@ export function isAllowedExternalUrl(url: string): boolean {
   // `javascript:alert(1)` and other pseudo-schemes fail the allowlist; a URL
   // with no host (e.g. `http://`) is likewise not a navigable external link.
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
-  return parsed.hostname.length > 0 && url.length <= 2048;
+  return parsed.hostname.length > 0;
 }
 
 function externalTargetIssues(target: ExternalUrlTarget, path: string): string[] {

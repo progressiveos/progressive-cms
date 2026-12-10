@@ -9,6 +9,8 @@ Check the requested site rather than a fixed demo inventory. Record public route
 - Submit the actual contact form using synthetic values at `POST /api/v1/public/forms/<form-id>/submit`, JSON `values`, boolean consent. Let an authorized operator confirm delivery. Submission success is separate from downstream delivery; do not read real submissions.
 - A normal editor logs in at `/admin/`, opens an agent-created entry, edits prose/table/media, saves WORKING, previews, seals and publishes. Confirm a first-time page can be given its approved address through the Admin publish flow; verify **Open on site** for routed pages. Missing editable fields or a need for private scripts blocks handoff.
 
+- If the target uses Progressive ID or requires an authenticator, have the editor use the sign-in method the operator configured. A first sign-in under a required MFA policy can open authenticator setup. Keep setup keys and confirmation codes with the editor. Continue API work with the issued service-account token.
+
 The following provider checks are optional and require the target to expose the relevant feature. The manifest's historical CMS minimum covers base site authoring, not every later optional UI. Do not treat an absent provider screen as a failed base workflow or invent an unsupported operation.
 
 Ownership in Webmaster/Search Console and a Metrica counter check differ. Ownership uses **Settings → Site ownership verification** at `/admin/#/settings?tab=verification`, also linked from Analytics: obtain real provider tag/file → enter and Save → return to provider and Verify. The provider confirms ownership; CMS serves the proof. DNS is an operator/provider action.

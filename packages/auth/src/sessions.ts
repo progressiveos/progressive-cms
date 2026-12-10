@@ -9,7 +9,7 @@
 // disabled account cannot keep usable sessions even if a revocation sweep
 // has not run yet.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import type { DbPool } from "@pcms/core";
+import type { DbClient, DbPool } from "@pcms/core";
 import { newStableId } from "@pcms/core";
 import { hashCsrfToken, newCsrfToken } from "./csrf.js";
 import { AuthError } from "./errors.js";
@@ -31,6 +31,13 @@ export const DEFAULT_SESSION_TIMEOUTS: SessionTimeouts = {
   absoluteTimeoutMilliseconds: 30 * 24 * 60 * 60 * 1000, // 30d
 };
 
+export interface OidcSessionIdentity {
+  readonly issuer: string;
+  readonly clientId: string;
+  readonly subject: string;
+  readonly sid: string | null;
+}
+
 export interface SessionRecord {
   readonly id: string;
   readonly userId: string;
@@ -39,6 +46,8 @@ export interface SessionRecord {
   readonly expiresAt: Date;
   readonly authenticatedAt: Date;
   readonly mfaAt: Date | null;
+  readonly mfaPending: boolean;
+  readonly oidc: OidcSessionIdentity | null;
   readonly revokedAt: Date | null;
   readonly revokedReason: string | null;
   readonly metadata: Record<string, unknown> | null;
@@ -72,9 +81,13 @@ export interface SessionService {
     input: {
       authenticatedAt?: Date;
       mfaAt?: Date | null;
+      mfaPending?: boolean;
+      oidc?: OidcSessionIdentity;
+      expiresAt?: Date;
       metadata?: ClientSessionMetadata;
       now?: Date;
     },
+    db?: DbClient,
   ): Promise<{ sessionId: string; rawToken: string; csrfToken: string; expiresAt: Date }>;
 
   /**
@@ -85,22 +98,24 @@ export interface SessionService {
   resolveSession(rawToken: string, options?: { now?: Date }): Promise<ResolvedSession | null>;
 
   /**
-   * Rotation (spec §31): atomically revokes the old session and issues a
-   * fresh token carrying the same authentication strength. Invalidates on
-   * any stale/revoked input. Used after login, MFA completion and step-up.
+   * Replaces the credential while preserving authentication strength.
+   * The trusted TOTP completion handler may also record a verified mfaAt.
    */
   rotateSession(
     rawToken: string,
-    options?: { now?: Date },
-  ): Promise<{ sessionId: string; rawToken: string; csrfToken: string; userId: string }>;
-
-  /** Marks the strong factor as satisfied for this session. */
-  markMfaSatisfied(sessionId: string, when?: Date): Promise<void>;
+    options?: { now?: Date; mfaAt?: Date },
+  ): Promise<{
+    sessionId: string;
+    rawToken: string;
+    csrfToken: string;
+    userId: string;
+    expiresAt: Date;
+  }>;
 
   revokeSession(sessionId: string, reason: string): Promise<void>;
 
   /** Revokes every active session of a user; returns the revoked count. */
-  revokeAllForUser(userId: string, reason: string): Promise<number>;
+  revokeAllForUser(userId: string, reason: string, db?: DbClient): Promise<number>;
 
   /** Active (non-revoked, non-expired) sessions for management UI (§33). */
   listActiveSessions(userId: string, options?: { now?: Date }): Promise<SessionRecord[]>;
@@ -115,6 +130,11 @@ type SessionRow = {
   expires_at: Date;
   authenticated_at: Date;
   mfa_at: Date | null;
+  mfa_pending_until: Date | null;
+  oidc_issuer: string | null;
+  oidc_client_id: string | null;
+  oidc_subject: string | null;
+  oidc_sid: string | null;
   revoked_at: Date | null;
   revoked_reason: string | null;
   metadata: Record<string, unknown> | null;
@@ -122,6 +142,11 @@ type SessionRow = {
 
 /** Last-seen writes are collapsed: at most one touch per minute per session. */
 const TOUCH_COLLAPSE_MILLISECONDS = 60 * 1000;
+const PENDING_MFA_TIMEOUT_MILLISECONDS = 10 * 60 * 1000;
+
+function pendingMfaExpired(row: SessionRow, now: Date): boolean {
+  return row.mfa_pending_until !== null && row.mfa_pending_until <= now;
+}
 
 export function hashSessionToken(rawToken: string): string {
   return createHash("sha256").update(rawToken, "utf8").digest("hex");
@@ -148,6 +173,16 @@ export function createSessionService(
       expiresAt: row.expires_at,
       authenticatedAt: row.authenticated_at,
       mfaAt: row.mfa_at,
+      mfaPending: row.mfa_pending_until !== null,
+      oidc:
+        row.oidc_issuer === null || row.oidc_client_id === null || row.oidc_subject === null
+          ? null
+          : {
+              issuer: row.oidc_issuer,
+              clientId: row.oidc_client_id,
+              subject: row.oidc_subject,
+              sid: row.oidc_sid,
+            },
       revokedAt: row.revoked_at,
       revokedReason: row.revoked_reason,
       metadata: row.metadata,
@@ -155,23 +190,36 @@ export function createSessionService(
   }
 
   async function insertSession(
+    db: DbClient,
     userId: string,
     input: {
       authenticatedAt: Date;
       mfaAt: Date | null;
+      mfaPendingUntil: Date | null;
+      oidc?: OidcSessionIdentity;
+      expiresAt?: Date;
       metadata?: ClientSessionMetadata;
       now: Date;
     },
   ): Promise<{ sessionId: string; rawToken: string; csrfToken: string; expiresAt: Date }> {
     const rawToken = randomBytes(32).toString("base64url");
     const csrfToken = newCsrfToken();
-    const expiresAt = new Date(input.now.getTime() + timeouts.absoluteTimeoutMilliseconds);
+    const expiresAt = new Date(
+      Math.min(
+        input.now.getTime() + timeouts.absoluteTimeoutMilliseconds,
+        input.expiresAt?.getTime() ?? Number.POSITIVE_INFINITY,
+      ),
+    );
+    if (!(expiresAt > input.now)) {
+      throw new AuthError("AUTH_SESSION_EXPIRED", "session expired", 401);
+    }
     const sessionId = newStableId();
-    await pool.query(
+    await db.query(
       `INSERT INTO auth_sessions
          (id, user_id, token_hash, csrf_hash, created_at, last_seen_at, expires_at,
-          authenticated_at, mfa_at, metadata)
-       VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9)`,
+          authenticated_at, mfa_at, mfa_pending_until, metadata,
+          oidc_issuer, oidc_client_id, oidc_subject, oidc_sid)
+       VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
       [
         sessionId,
         userId,
@@ -181,19 +229,28 @@ export function createSessionService(
         expiresAt,
         input.authenticatedAt,
         input.mfaAt,
+        input.mfaPendingUntil,
         input.metadata === undefined ? null : JSON.stringify(input.metadata),
+        input.oidc?.issuer ?? null,
+        input.oidc?.clientId ?? null,
+        input.oidc?.subject ?? null,
+        input.oidc?.sid ?? null,
       ],
     );
     return { sessionId, rawToken, csrfToken, expiresAt };
   }
 
   return {
-    async createSession(userId, input) {
+    async createSession(userId, input, db = pool) {
       const now = input.now ?? new Date();
-      return insertSession(userId, {
+      return insertSession(db, userId, {
+        ...input,
         authenticatedAt: input.authenticatedAt ?? now,
         mfaAt: input.mfaAt ?? null,
-        ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
+        mfaPendingUntil:
+          input.mfaPending === true
+            ? new Date(now.getTime() + PENDING_MFA_TIMEOUT_MILLISECONDS)
+            : null,
         now,
       });
     },
@@ -213,7 +270,7 @@ export function createSessionService(
       if (row === undefined) return null;
       if (row.user_status !== "ACTIVE") return null; // disabled users: no usable sessions
       if (row.revoked_at !== null) return null;
-      if (row.expires_at.getTime() <= now.getTime()) return null;
+      if (row.expires_at.getTime() <= now.getTime() || pendingMfaExpired(row, now)) return null;
       if (row.last_seen_at.getTime() + timeouts.idleTimeoutMilliseconds <= now.getTime()) {
         return null; // idle timeout
       }
@@ -236,43 +293,62 @@ export function createSessionService(
         // Lock the candidate row so two concurrent rotations serialize; the
         // loser finds the row already revoked and fails (stale token).
         const found = await tx.query<SessionRow>(
-          `SELECT * FROM auth_sessions WHERE token_hash = $1 AND revoked_at IS NULL FOR UPDATE`,
+          `SELECT s.* FROM auth_sessions s JOIN users u ON u.id = s.user_id
+           WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND u.status = 'ACTIVE'
+           FOR UPDATE OF s`,
           [oldHash],
         );
         const row = found.rows[0];
         if (row === undefined) {
           throw new AuthError("AUTH_SESSION_INVALID", "no active session to rotate", 401);
         }
-        if (row.expires_at.getTime() <= now.getTime()) {
+        if (
+          row.expires_at.getTime() <= now.getTime() ||
+          row.last_seen_at.getTime() + timeouts.idleTimeoutMilliseconds <= now.getTime() ||
+          pendingMfaExpired(row, now)
+        ) {
           throw new AuthError("AUTH_SESSION_EXPIRED", "session expired", 401);
+        }
+        const mfaAt = rotateOptions?.mfaAt ?? row.mfa_at;
+        const mfaPendingUntil = mfaAt === null ? row.mfa_pending_until : null;
+        if (row.oidc_issuer !== null) {
+          // Keep the revocation target on the same row as long as the IdP session lives.
+          const rawToken = randomBytes(32).toString("base64url");
+          const csrfToken = newCsrfToken();
+          await tx.query(
+            `UPDATE auth_sessions
+             SET token_hash = $2, csrf_hash = $3, last_seen_at = $4, mfa_at = $5, mfa_pending_until = $6
+             WHERE id = $1`,
+            [
+              row.id,
+              hashSessionToken(rawToken),
+              hashCsrfToken(csrfToken),
+              now,
+              mfaAt,
+              mfaPendingUntil,
+            ],
+          );
+          return {
+            sessionId: row.id,
+            userId: row.user_id,
+            rawToken,
+            csrfToken,
+            expiresAt: row.expires_at,
+          };
         }
         await tx.query(
           "UPDATE auth_sessions SET revoked_at = $2, revoked_reason = $3 WHERE id = $1",
           [row.id, now, "rotated"],
         );
-        const fresh = await insertSession(row.user_id, {
+        const fresh = await insertSession(tx, row.user_id, {
           authenticatedAt: row.authenticated_at,
-          mfaAt: row.mfa_at,
+          mfaAt,
+          mfaPendingUntil,
           ...(row.metadata === null ? {} : { metadata: row.metadata as ClientSessionMetadata }),
           now,
         });
-        return {
-          sessionId: fresh.sessionId,
-          rawToken: fresh.rawToken,
-          csrfToken: fresh.csrfToken,
-          userId: row.user_id,
-        };
+        return { ...fresh, userId: row.user_id };
       });
-    },
-
-    async markMfaSatisfied(sessionId, when) {
-      const result = await pool.query(
-        "UPDATE auth_sessions SET mfa_at = $2 WHERE id = $1 AND revoked_at IS NULL",
-        [sessionId, when ?? new Date()],
-      );
-      if (result.rowCount === 0) {
-        throw new AuthError("AUTH_SESSION_INVALID", "no active session", 401);
-      }
     },
 
     async revokeSession(sessionId, reason) {
@@ -293,14 +369,14 @@ export function createSessionService(
       });
     },
 
-    async revokeAllForUser(userId, reason) {
-      const result = await pool.query(
+    async revokeAllForUser(userId, reason, db = pool) {
+      const result = await db.query(
         "UPDATE auth_sessions SET revoked_at = now(), revoked_reason = $2 WHERE user_id = $1 AND revoked_at IS NULL",
         [userId, reason],
       );
       const count = result.rowCount ?? 0;
       if (count > 0) {
-        await recordSecurityEvent(pool, options.securitySink, {
+        await recordSecurityEvent(db, options.securitySink, {
           type: "SESSION_REVOKED",
           actorType: "USER",
           actorId: userId,
@@ -318,6 +394,7 @@ export function createSessionService(
         `SELECT * FROM auth_sessions
          WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2
            AND last_seen_at > $3
+           AND (mfa_pending_until IS NULL OR mfa_pending_until > $2)
          ORDER BY last_seen_at DESC`,
         [userId, now, new Date(now.getTime() - timeouts.idleTimeoutMilliseconds)],
       );

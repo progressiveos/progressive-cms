@@ -75,8 +75,10 @@ const USAGE = [
   "  site validate [--theme <dir>] [--content <f>] [--json]",
   "",
   "Local operator recovery (M08; audited, no HTTP surface):",
-  "  user create-owner|reset-password|disable|disable-mfa [--email <e>] ...",
-  "  session revoke-all --email <e>              revoke all sessions of a user",
+  "  user list|show|create|create-owner|update|disable|enable|archive|delete",
+  "  user role list|grant|revoke, user password reset, user mfa reset",
+  "  user identity show|link|unlink",
+  "  session revoke-all <id> [or --email <e>]    revoke all sessions of a user",
   "  token issue --name <agent> --preset <name>  first agent token, no Admin needed",
   "  token bootstrap [--rotate] [--ttl-hours 1..8760] [--config <p>] [--json]",
   "  token revoke --token-id <uuid>              revoke a service-account token",
@@ -127,6 +129,21 @@ export async function runCli(argv: readonly string[]): Promise<CliResult> {
       env: process.env,
       cwd: process.cwd(),
     };
+    if (command === "user" || command === "session") {
+      const config =
+        options.config ??
+        (options.profile === undefined ? undefined : `pcms.${options.profile}.json`);
+      return (command === "user" ? userAdmin : sessionAdmin)({
+        args: [
+          subcommand ?? "",
+          ...rest,
+          ...(config === undefined ? [] : ["--config", config]),
+          ...(options.json ? ["--json"] : []),
+          ...(options.yes ? ["--yes"] : []),
+        ],
+        env: process.env,
+      });
+    }
     if (command === "nav" || command === "route") {
       return (command === "nav" ? navCommand : routeCommand)({
         args: [

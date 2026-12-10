@@ -30,4 +30,10 @@ Framework exit codes: 0 success, 1 unexpected, 2 usage/config, 3 validation, 4 c
 
 For full request examples use [First Site](first-site.md) and [Publishing](publishing.md). Long-running bulk content can use the delivered `.pcpub` contract, but do not invent archive front matter, asset identities or routes from a terse help line.
 
+## Local user operations
+
+Use `cms user list` and `cms user show <id>` on the CMS host to find the local user record. Inspect or issue a Progressive ID link with `cms user identity show <id>` and `cms user identity link <id> --reason <reason>`. See [account linking](progressive-id.md#link-an-existing-account) before handing a link to a user.
+
+`cms user identity unlink <id> --reason <reason> --yes` removes a link and revokes its OIDC sessions. Use `--issuer <issuer>` to select a link when the user has more than one. `cms session revoke-all <id>` revokes all CMS sessions for that user. These commands use the local CMS configuration and database.
+
 [Documentation index](index.md)

@@ -8,6 +8,8 @@
   },
   "dependencies": {
     "argon2": "0.45.1",
+    "jose": "6.2.19",
+    "openid-client": "6.9.1",
     "otpauth": "9.5.2"
   },
   "license": "Apache-2.0"

@@ -5,11 +5,11 @@
 // operator bootstrap, invitation) — there is no public self-registration
 // path in this package (§9). Passwords and tokens are NOT stored here; the
 // credential/token columns are managed by their owning services.
-import type { DbPool } from "@pcms/core";
+import type { DbClient, DbPool } from "@pcms/core";
 import { newStableId } from "@pcms/core";
 import { normalizeEmail } from "./email.js";
 import { AuthError } from "./errors.js";
-import { assertNotLastActiveOwner } from "./owner-invariant.js";
+import { assertNotLastActiveOwner, lockRoleChanges } from "./owner-invariant.js";
 
 export type UserStatus = "ACTIVE" | "DISABLED";
 
@@ -43,15 +43,15 @@ export interface UpdateUserData {
 
 export interface UserIdentityService {
   createUser(data: CreateUserData): Promise<UserRecord>;
-  findUserById(userId: string): Promise<UserRecord | null>;
+  findUserById(userId: string, db?: DbClient): Promise<UserRecord | null>;
   findUserByEmail(email: string): Promise<{ user: UserRecord; email: UserEmailRecord } | null>;
   primaryEmail(userId: string): Promise<UserEmailRecord | null>;
   markPrimaryEmailVerified(userId: string): Promise<void>;
-  disableUser(userId: string): Promise<UserRecord>;
-  enableUser(userId: string): Promise<UserRecord>;
-  updateUser(userId: string, data: UpdateUserData): Promise<UserRecord>;
+  disableUser(userId: string, db?: DbClient): Promise<UserRecord>;
+  enableUser(userId: string, db?: DbClient): Promise<UserRecord>;
+  updateUser(userId: string, data: UpdateUserData, db?: DbClient): Promise<UserRecord>;
   /** Hard delete: credentials, sessions, MFA, tokens and profile go with the row. */
-  deleteUser(userId: string): Promise<void>;
+  deleteUser(userId: string, db?: DbClient): Promise<void>;
 }
 
 // Type aliases (not interfaces) so the row shapes satisfy the DbClient
@@ -95,33 +95,43 @@ function toEmail(row: EmailRow): UserEmailRecord {
   };
 }
 
+export async function createUserWithinTransaction(
+  tx: DbClient,
+  data: CreateUserData,
+): Promise<UserRecord> {
+  const displayName = data.displayName.trim();
+  if (displayName.length === 0 || displayName.length > 200) {
+    throw new AuthError("AUTH_VALIDATION", "display name must be 1–200 characters");
+  }
+  const normalized = normalizeEmail(data.email);
+  const id = newStableId();
+  const result = await tx.query<UserRow>(
+    "INSERT INTO users (id, display_name, status) VALUES ($1, $2, 'ACTIVE') RETURNING *",
+    [id, displayName],
+  );
+  await tx.query(
+    `INSERT INTO user_emails (user_id, email_normalized, email_display, verified_at, is_primary)
+     VALUES ($1, $2, $3, $4, true)`,
+    [id, normalized, data.email.trim(), data.emailVerified ? new Date() : null],
+  );
+  return toUser(result.rows[0] as UserRow);
+}
+
 export function createUserIdentityService(pool: DbPool): UserIdentityService {
+  function transact<Result>(
+    db: DbClient | undefined,
+    work: (tx: DbClient) => Promise<Result>,
+  ): Promise<Result> {
+    return db === undefined ? pool.withTransaction(work) : work(db);
+  }
+
   return {
-    async createUser(data: CreateUserData): Promise<UserRecord> {
-      const displayName = data.displayName.trim();
-      if (displayName.length === 0 || displayName.length > 200) {
-        throw new AuthError("AUTH_VALIDATION", "display name must be 1–200 characters");
-      }
-      const normalized = normalizeEmail(data.email); // throws on invalid syntax
-      const id = newStableId();
-      const user = await pool.withTransaction(async (tx) => {
-        await tx.query("INSERT INTO users (id, display_name, status) VALUES ($1, $2, 'ACTIVE')", [
-          id,
-          displayName,
-        ]);
-        await tx.query(
-          `INSERT INTO user_emails (user_id, email_normalized, email_display, verified_at, is_primary)
-           VALUES ($1, $2, $3, $4, true)`,
-          [id, normalized, data.email.trim(), data.emailVerified ? new Date() : null],
-        );
-        const found = await tx.query<UserRow>("SELECT * FROM users WHERE id = $1", [id]);
-        return toUser(found.rows[0] as UserRow);
-      });
-      return user;
+    async createUser(data) {
+      return pool.withTransaction((tx) => createUserWithinTransaction(tx, data));
     },
 
-    async findUserById(userId: string): Promise<UserRecord | null> {
-      const result = await pool.query<UserRow>("SELECT * FROM users WHERE id = $1", [userId]);
+    async findUserById(userId, db = pool) {
+      const result = await db.query<UserRow>("SELECT * FROM users WHERE id = $1", [userId]);
       const row = result.rows[0];
       return row === undefined ? null : toUser(row);
     },
@@ -166,11 +176,11 @@ export function createUserIdentityService(pool: DbPool): UserIdentityService {
       }
     },
 
-    async disableUser(userId: string): Promise<UserRecord> {
+    async disableUser(userId, db) {
       // The last-active-OWNER invariant is enforced in the same transaction
       // as the status flip (owner-invariant.ts); locking makes concurrent
       // disable/role-removal paths serialize instead of racing.
-      return pool.withTransaction(async (tx) => {
+      return transact(db, async (tx) => {
         await assertNotLastActiveOwner(tx, userId);
         const result = await tx.query<UserRow>(
           "UPDATE users SET status = 'DISABLED', disabled_at = now() WHERE id = $1 RETURNING *",
@@ -182,24 +192,27 @@ export function createUserIdentityService(pool: DbPool): UserIdentityService {
       });
     },
 
-    async enableUser(userId: string): Promise<UserRecord> {
-      const result = await pool.query<UserRow>(
-        "UPDATE users SET status = 'ACTIVE', disabled_at = NULL WHERE id = $1 RETURNING *",
-        [userId],
-      );
-      const row = result.rows[0];
-      if (row === undefined) throw new AuthError("AUTH_VALIDATION", "user not found", 404);
-      return toUser(row);
+    async enableUser(userId, db) {
+      return transact(db, async (tx) => {
+        await lockRoleChanges(tx);
+        const result = await tx.query<UserRow>(
+          "UPDATE users SET status = 'ACTIVE', disabled_at = NULL WHERE id = $1 RETURNING *",
+          [userId],
+        );
+        const row = result.rows[0];
+        if (row === undefined) throw new AuthError("AUTH_VALIDATION", "user not found", 404);
+        return toUser(row);
+      });
     },
 
-    async updateUser(userId: string, data: UpdateUserData): Promise<UserRecord> {
+    async updateUser(userId, data, db) {
       const displayName = data.displayName?.trim();
       if (displayName !== undefined && (displayName.length === 0 || displayName.length > 200)) {
         throw new AuthError("AUTH_VALIDATION", "display name must be 1–200 characters");
       }
       const normalized =
         data.primaryEmail === undefined ? undefined : normalizeEmail(data.primaryEmail);
-      return pool.withTransaction(async (tx) => {
+      return transact(db, async (tx) => {
         if (displayName !== undefined) {
           await tx.query("UPDATE users SET display_name = $2 WHERE id = $1", [userId, displayName]);
         }
@@ -228,14 +241,13 @@ export function createUserIdentityService(pool: DbPool): UserIdentityService {
       });
     },
 
-    async deleteUser(userId: string): Promise<void> {
-      await pool.withTransaction(async (tx) => {
+    async deleteUser(userId, db) {
+      await transact(db, async (tx) => {
         // Same invariant as disable: the last active OWNER cannot be deleted
         // out of existence (owner-invariant.ts locks against role removals).
         await assertNotLastActiveOwner(tx, userId);
-        // No referencing table carries ON DELETE CASCADE except user roles,
-        // so the credential/session/MFA/token rows go explicitly, then the
-        // profile row (roles cascade with it).
+        // Legacy credential and session rows are removed explicitly. Role
+        // grants cascade, while external identity tombstones retain history.
         for (const table of [
           "auth_recovery_codes",
           "auth_totp",
@@ -263,7 +275,12 @@ export interface UserListRecord {
 }
 
 /** Admin user listing (PCMS-ADMIN-T020; users.read gates the route). */
-export async function listUsers(pool: DbPool, limit = 100, offset = 0): Promise<UserListRecord[]> {
+export async function listUsers(
+  pool: DbPool,
+  limit = 100,
+  offset = 0,
+  search?: string,
+): Promise<UserListRecord[]> {
   const cappedLimit = Math.min(Math.max(limit, 1), 100);
   const result = await pool.query<{
     id: string;
@@ -276,9 +293,13 @@ export async function listUsers(pool: DbPool, limit = 100, offset = 0): Promise<
     `SELECT u.id, u.display_name, u.status, u.created_at, u.disabled_at, e.email_normalized AS email
      FROM users u
      LEFT JOIN user_emails e ON e.user_id = u.id AND e.is_primary
-     ORDER BY u.created_at ASC
+     WHERE $3::text IS NULL
+        OR strpos(lower(u.display_name), lower($3)) > 0
+        OR strpos(e.email_normalized, lower($3)) > 0
+        OR u.id::text = lower($3)
+     ORDER BY u.created_at ASC, u.id ASC
      LIMIT $1 OFFSET $2`,
-    [cappedLimit, Math.max(offset, 0)],
+    [cappedLimit, Math.max(offset, 0), search?.trim() || null],
   );
   return result.rows.map((row) => ({
     id: row.id,

@@ -8,8 +8,9 @@ import {
   BUILTIN_ROLE_BUNDLES,
   PERMISSION_REGISTRY,
   recordSecurityEvent,
+  type RoleChangeContext,
 } from "@pcms/auth";
-import { type StableId, systemClock } from "@pcms/core";
+import { type DbClient, type StableId, systemClock } from "@pcms/core";
 import {
   type AcceptedMedia,
   archiveAsset,
@@ -2641,6 +2642,16 @@ export async function listUsersOp(
   return { items };
 }
 
+function roleChangeContext(ctx: OperationContext, reason: string): RoleChangeContext {
+  return {
+    actorType: ctx.actor.type,
+    actorId: ctx.actor.id,
+    permissions: ctx.actor.permissions,
+    transport: ctx.transport === "rest" ? "api" : ctx.transport,
+    reason,
+  };
+}
+
 export async function createUserOp(
   app: ApplicationServices,
   ctx: OperationContext,
@@ -2661,6 +2672,7 @@ export async function createUserOp(
     displayName: input.display_name,
     email: input.email,
     roleKey: input.role_key,
+    creator: roleChangeContext(ctx, "initial_role_invitation"),
   });
   return {
     user_id: created.user.id,
@@ -2692,11 +2704,7 @@ export async function createUserWithPasswordOp(
     email: input.email,
     roleKey: input.role_key,
     password: input.password,
-    creator: {
-      actorType: ctx.actor.type,
-      actorId: ctx.actor.id,
-      transport: ctx.transport === "rest" ? "api" : ctx.transport,
-    },
+    creator: roleChangeContext(ctx, "initial_role_direct_creation"),
   });
   return { user_id: user.id };
 }
@@ -2707,15 +2715,12 @@ export async function disableEnableUserOp(
   input: { readonly user_id: string; readonly disable: boolean; readonly reason?: string },
 ): Promise<{ ok: true }> {
   requirePermission(app, ctx, "users.manage");
-  if (input.disable) {
-    await app.users.disableUser(input.user_id as never);
-  } else {
-    await app.users.enableUser(input.user_id as never);
-  }
-  await app.sessions.revokeAllForUser(
-    input.user_id as never,
-    input.reason ?? (input.disable ? "disabled via Admin" : "enabled via Admin"),
-  );
+  const reason = input.reason ?? (input.disable ? "disabled via Admin" : "enabled via Admin");
+  await administerUser(app, ctx, input.user_id, async (db) => {
+    if (input.disable) await app.users.disableUser(input.user_id, db);
+    else await app.users.enableUser(input.user_id, db);
+    await app.sessions.revokeAllForUser(input.user_id, reason, db);
+  });
   return { ok: true };
 }
 
@@ -2744,25 +2749,25 @@ const OWNER_ONLY_PERMISSIONS: ReadonlySet<string> = (() => {
 async function requireOwnerActor(app: ApplicationServices, ctx: OperationContext): Promise<void> {
   const { createRoleService } = await import("@pcms/auth");
   const roleKeys = await createRoleService(app.pool).userRoleKeys(ctx.actor.id);
-  if (roleKeys.includes("OWNER")) return;
+  if (ctx.actor.type === "USER" && roleKeys.includes("OWNER")) return;
   throw new ApiError("AUTH_PERMISSION_DENIED", "OWNER role is required for this change", {
     status: 403,
   });
 }
 
-/**
- * Password/profile/delete changes on an OWNER account are the escalation
- * surface (a non-owner admin could otherwise take over the owner login) —
- * they require the acting principal to hold OWNER itself.
- */
-async function guardOwnerTarget(
+async function administerUser<Result>(
   app: ApplicationServices,
   ctx: OperationContext,
-  user_id: string,
-): Promise<void> {
+  userId: string,
+  work: (db: DbClient) => Promise<Result>,
+  allowSelf?: boolean,
+): Promise<Result> {
   const { createRoleService } = await import("@pcms/auth");
-  const targetRoles = await createRoleService(app.pool).userRoleKeys(user_id as never);
-  if (targetRoles.includes("OWNER")) await requireOwnerActor(app, ctx);
+  const roles = createRoleService(app.pool);
+  return app.pool.withTransaction(async (db) => {
+    await roles.assertCanAdministerUser(db, userId, roleChangeContext(ctx, "user_administration"), allowSelf);
+    return work(db);
+  });
 }
 
 export async function assignRoleOp(
@@ -2771,25 +2776,12 @@ export async function assignRoleOp(
   input: { readonly user_id: string; readonly role_key: string; readonly remove?: boolean },
 ): Promise<{ ok: true }> {
   requirePermission(app, ctx, "roles.manage");
-  // Granting OWNER is the escalation path; revocation stays with
-  // roles.manage (the last-active-OWNER invariant still protects below).
-  if (input.remove !== true && input.role_key === "OWNER") {
-    await requireOwnerActor(app, ctx);
-  }
   const { createRoleService } = await import("@pcms/auth");
   const roles = createRoleService(app.pool);
   if (input.remove === true) {
-    await roles.removeRole(
-      input.user_id as never,
-      input.role_key as never,
-      `${ctx.actor.type}:${ctx.actor.id}`,
-    );
+    await roles.removeRole(input.user_id, input.role_key, roleChangeContext(ctx, "role_revocation"));
   } else {
-    await roles.assignRole(
-      input.user_id as never,
-      input.role_key as never,
-      `${ctx.actor.type}:${ctx.actor.id}`,
-    );
+    await roles.assignRole(input.user_id, input.role_key, roleChangeContext(ctx, "role_assignment"));
   }
   return { ok: true };
 }
@@ -2800,7 +2792,9 @@ export async function revokeUserSessionsOp(
   input: { readonly user_id: string },
 ): Promise<{ revoked: number }> {
   requirePermission(app, ctx, "users.manage");
-  const revoked = await app.sessions.revokeAllForUser(input.user_id as never, "revoked via Admin");
+  const revoked = await administerUser(app, ctx, input.user_id, (db) =>
+    app.sessions.revokeAllForUser(input.user_id, "revoked via Admin", db),
+  );
   return { revoked };
 }
 
@@ -2810,12 +2804,15 @@ export async function resetUserMfaOp(
   input: { readonly user_id: string },
 ): Promise<{ ok: true }> {
   requirePermission(app, ctx, "users.manage");
-  try {
-    await app.totp.disableTotp(input.user_id as never, "reset via Admin");
-  } catch (error) {
-    // Idempotent: resetting a user without an enrollment is a no-op.
-    if ((error as { code?: string }).code !== "AUTH_VALIDATION") throw error;
-  }
+  await administerUser(app, ctx, input.user_id, async (db) => {
+    try {
+      await app.totp.disableTotp(input.user_id, ctx.actor.id, db);
+    } catch (error) {
+      if ((error as { code?: string }).code === "AUTH_VALIDATION") return;
+      throw error;
+    }
+    await app.sessions.revokeAllForUser(input.user_id, "MFA reset via Admin", db);
+  });
   return { ok: true };
 }
 
@@ -2829,11 +2826,17 @@ export async function updateUserOp(
   },
 ): Promise<{ ok: true }> {
   requirePermission(app, ctx, "users.manage");
-  await guardOwnerTarget(app, ctx, input.user_id);
-  await app.users.updateUser(input.user_id as never, {
-    ...(input.display_name === undefined ? {} : { displayName: input.display_name }),
-    ...(input.email === undefined ? {} : { primaryEmail: input.email }),
-  });
+  await administerUser(app, ctx, input.user_id, (db) =>
+    app.users.updateUser(
+      input.user_id,
+      {
+        ...(input.display_name === undefined ? {} : { displayName: input.display_name }),
+        ...(input.email === undefined ? {} : { primaryEmail: input.email }),
+      },
+      db,
+    ),
+    true,
+  );
   return { ok: true };
 }
 
@@ -2843,21 +2846,19 @@ export async function setUserPasswordOp(
   input: { readonly user_id: string; readonly new_password: string },
 ): Promise<{ ok: true }> {
   requirePermission(app, ctx, "users.manage");
-  await guardOwnerTarget(app, ctx, input.user_id);
   await app.passwordPolicy.validate(input.new_password);
-  const target = await app.users.findUserById(input.user_id as never);
-  if (target === null) {
-    throw new ApiError("API_REQUEST_INVALID", "user not found", { status: 404 });
-  }
   const verifier = await app.passwords.hashPassword(input.new_password);
-  await app.passwords.setPassword(input.user_id as never, verifier);
-  // Changing someone's password kicks them out everywhere. For a self change
-  // the current session must survive — the admin would otherwise be logged
-  // out mid-action (their other sessions are revoked via the sessions
-  // button, which stays available on the same row).
-  if (input.user_id !== ctx.actor.id) {
-    await app.sessions.revokeAllForUser(input.user_id as never, "password changed via Admin");
-  }
+  await administerUser(app, ctx, input.user_id, async (db) => {
+    const target = await app.users.findUserById(input.user_id, db);
+    if (target === null) {
+      throw new ApiError("API_REQUEST_INVALID", "user not found", { status: 404 });
+    }
+    await app.passwords.setPassword(input.user_id, verifier, db);
+    // An active administrator changing their own password keeps their session.
+    if (ctx.actor.type !== "USER" || input.user_id !== ctx.actor.id) {
+      await app.sessions.revokeAllForUser(input.user_id, "password changed via Admin", db);
+    }
+  }, true);
   return { ok: true };
 }
 
@@ -2872,8 +2873,7 @@ export async function deleteUserOp(
       status: 400,
     });
   }
-  await guardOwnerTarget(app, ctx, input.user_id);
-  await app.users.deleteUser(input.user_id as never);
+  await administerUser(app, ctx, input.user_id, (db) => app.users.deleteUser(input.user_id, db));
   return { ok: true };
 }
 
@@ -2917,7 +2917,7 @@ export async function createUpdateDeleteRoleOp(
   },
 ): Promise<{ ok: true }> {
   requirePermission(app, ctx, "roles.manage");
-  const { createRoleService, assertAllRegistered } = await import("@pcms/auth");
+  const { createRoleService } = await import("@pcms/auth");
   const roles = createRoleService(app.pool);
   if (input.action === "create") {
     if (
@@ -2929,23 +2929,13 @@ export async function createUpdateDeleteRoleOp(
         status: 400,
       });
     }
-    assertAllRegistered(input.permissions);
-    if (input.permissions.some((key) => OWNER_ONLY_PERMISSIONS.has(key))) {
-      await requireOwnerActor(app, ctx);
-    }
     await roles.createCustomRole(
       { key: input.role_key, name: input.name, permissions: input.permissions },
-      `${ctx.actor.type}:${ctx.actor.id}`,
+      roleChangeContext(ctx, "custom_role_definition"),
     );
   } else if (input.action === "update") {
     if (input.role_key === undefined) {
       throw new ApiError("API_REQUEST_INVALID", "role_key is required", { status: 400 });
-    }
-    if (input.permissions !== undefined) {
-      assertAllRegistered(input.permissions);
-      if (input.permissions.some((key) => OWNER_ONLY_PERMISSIONS.has(key))) {
-        await requireOwnerActor(app, ctx);
-      }
     }
     await roles.updateCustomRole(
       input.role_key as never,
@@ -2953,13 +2943,13 @@ export async function createUpdateDeleteRoleOp(
         ...(input.name === undefined ? {} : { name: input.name }),
         ...(input.permissions === undefined ? {} : { permissions: input.permissions }),
       },
-      `${ctx.actor.type}:${ctx.actor.id}`,
+      roleChangeContext(ctx, "custom_role_definition"),
     );
   } else {
     if (input.role_key === undefined) {
       throw new ApiError("API_REQUEST_INVALID", "role_key is required", { status: 400 });
     }
-    await roles.deleteCustomRole(input.role_key as never, `${ctx.actor.type}:${ctx.actor.id}`);
+    await roles.deleteCustomRole(input.role_key as never, roleChangeContext(ctx, "custom_role_definition"));
   }
   return { ok: true };
 }

@@ -151,6 +151,9 @@ POST /navigation/sets
 POST /navigation/sets/<set-id>/items
 {"type":"internal_entry","label":"Services","target":{"entry_id":"<entry-id>"},"at":0}
 
+POST /navigation/sets/<set-id>/items
+{"type":"external_url","label":"Help","target":{"url":"/help/","target":"_self","rel":[]},"at":1}
+
 POST /navigation/sets/<set-id>/seal
 {}
 

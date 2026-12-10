@@ -38,7 +38,7 @@ interface RequestAuth {
 export async function authenticateRequest(
   app: ApplicationServices,
   request: FastifyRequest,
-  options: { cookieSecure: boolean },
+  options: { cookieSecure: boolean; allowPendingMfa?: boolean },
 ): Promise<RequestAuth | null> {
   const authorization = request.headers.authorization;
   if (authorization !== undefined && authorization.length > 0) {
@@ -66,7 +66,7 @@ export async function authenticateRequest(
   if (resolved === null) {
     throw new ApiError("AUTH_SESSION_INVALID", "session is invalid or expired", { status: 401 });
   }
-  const actor = await app.actorResolver.sessionActor(resolved);
+  const actor = await app.actorResolver.sessionActor(resolved, options);
   return { actor, via: "session", csrfHash: resolved.csrfHash };
 }
 

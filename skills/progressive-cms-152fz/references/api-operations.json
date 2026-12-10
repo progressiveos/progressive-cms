@@ -52,6 +52,11 @@
       }
     },
     "securitySchemes": {
+      "assignmentConnectorAuth": {
+        "description": "Dedicated Progressive ID Application Assignment connector credential.",
+        "scheme": "bearer",
+        "type": "http"
+      },
       "bearerAuth": {
         "description": "Service-account access token (M08 resolver; scopes, site/env bound).",
         "scheme": "bearer",

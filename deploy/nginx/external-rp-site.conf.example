@@ -50,6 +50,12 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-Forwarded-Host $host;
 
+    location = /api/v1/auth/oidc/callback {
+        proxy_pass http://__UPSTREAM__;
+        access_log off;
+        error_log /dev/null crit;
+    }
+
     # The Core release-upload endpoint accepts archives up to 128 MiB.
     location = /api/v1/registry/release-upload {
         client_max_body_size 128m;

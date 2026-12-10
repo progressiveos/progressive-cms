@@ -81,6 +81,7 @@ import { readThemeManifestPresets } from "@pcms/themes";
 import { createFirstPartyExtensionCatalog } from "../../../extensions/catalog.js";
 import { loadContentTypeDefinitions } from "./content-types.js";
 import { createPaymentRefundJobHandlers } from "./payment-refund-jobs.js";
+import { pruneCorePeriodicJobs } from "./periodic-job-retention.js";
 import { createRevisionedValue } from "./revisioned-value.js";
 
 /** DB probe cadence for availability logging. */
@@ -726,10 +727,29 @@ async function startWorker(options: {
   };
   const stopJobs = (timeoutMilliseconds = 10_000) => runner.stop(timeoutMilliseconds);
 
-  /** Daily retention-sweep scheduling (M12): idempotency key per UTC day, so
-   * retries/overlaps enqueue at most one sweep per day (dormant until M13
-   * adds more; the queue owns retries). */
   const RETENTION_ENQUEUE_INTERVAL_MILLISECONDS = 10 * 60_000;
+  let pruningJobs = false;
+  const prunePeriodicJobHistory = async (): Promise<void> => {
+    if (pruningJobs) return;
+    pruningJobs = true;
+    try {
+      const removed = await pruneCorePeriodicJobs(pool, systemClock);
+      if (removed > 0) {
+        logger.info("worker.jobs.retention", {
+          operation: "worker.jobs.retention",
+          jobs_removed: removed,
+        });
+      }
+    } catch (error: unknown) {
+      logger.warn("worker.jobs.retention_failed", {
+        operation: "worker.jobs.retention",
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      pruningJobs = false;
+    }
+  };
+  /** The daily key deduplicates form retention across ticks and workers. */
   const enqueueDailyRetentionSweep = async (): Promise<void> => {
     const day = new Date().toISOString().slice(0, 10);
     await jobs.enqueue({
@@ -773,6 +793,7 @@ async function startWorker(options: {
   void enqueuePaymentsSweep().catch(() => {});
   const retentionTimer = setInterval(() => {
     if (stopped) return;
+    void prunePeriodicJobHistory();
     void enqueueDailyRetentionSweep().catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);
       // F-58: "already succeeded" is the daily idempotency key doing its job —
@@ -790,6 +811,7 @@ async function startWorker(options: {
       });
     });
   }, RETENTION_ENQUEUE_INTERVAL_MILLISECONDS);
+  void prunePeriodicJobHistory();
   void enqueueDailyRetentionSweep().catch(() => {});
   const enqueueDailyGenerationSweep = async (): Promise<void> => {
     const day = new Date().toISOString().slice(0, 10);

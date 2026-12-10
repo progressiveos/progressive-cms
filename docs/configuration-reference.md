@@ -19,6 +19,14 @@ Contract owner: Core configuration schema v1. The delivered [complete JSON Schem
 
 Both paths must be absolute and operator-controlled. Keep the trust file and private signing keys out of public content and backups shared with untrusted parties. The trust file contains trusted public keys; it does not contain signing secrets. See [Extensions](extensions.md#independently-delivered-packages).
 
+## Progressive ID sign-in
+
+`auth.oidc` configures an optional OIDC provider for human users. Supply `issuer`, `publicOrigin`, `clientId`, `clientSecretRef` and `mode`. To receive assignments, supply `assignmentApplicationId` and `assignmentConnectorSecretRef` together. See [the client setup and configuration example](progressive-id.md#configure-the-oidc-client).
+
+## Authenticator policy
+
+`auth.mfa.totpEncryptionKeySecretRef` names the configured secret that encrypts authenticator keys at rest. Configure it to allow enrollment. The default `OPTIONAL` policy lets people enroll from their account menu. `REQUIRED_PRIVILEGED` requires enrollment for privileged users, including OWNER, and `REQUIRED_ALL` requires it for all human users. Both required policies need an encryption key reference before Web starts. An enrolled user's subsequent sign-ins require TOTP under all three policies. See [setup and reset recovery](operations.md#recover-access-after-an-authenticator-reset).
+
 ## Payment provider credential encryption
 
 `integrations.runtimeSecretsEncryptionKeySecretRef` selects the deployment secret used to encrypt payment provider credentials stored per connection. The installer provisions the key into the protected secret channel. Do not put key or provider credential values in the configuration file, Admin diagnostics, API responses or source control. A missing key blocks credential writes and provider readiness; it does not expose or replace saved values. See [Payments](payments.md#configure-a-provider-connection).

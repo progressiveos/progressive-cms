@@ -314,6 +314,51 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "oidc": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["issuer", "clientId", "clientSecretRef", "publicOrigin", "mode"],
+          "properties": {
+            "issuer": {
+              "type": "string",
+              "pattern": "^https://[^\\s]+$",
+              "maxLength": 1024
+            },
+            "clientId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "clientSecretRef": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9_.]{0,63}$"
+            },
+            "publicOrigin": {
+              "type": "string",
+              "pattern": "^https://[^/\\s]+$",
+              "maxLength": 255
+            },
+            "mode": {
+              "enum": ["hybrid", "preferred", "oidc-only"]
+            },
+            "assignmentConnectorSecretRef": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9_.]{0,63}$"
+            },
+            "assignmentApplicationId": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "allowJit": {
+              "type": "boolean"
+            },
+            "sessionLifetimeSeconds": {
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 86400
+            }
+          }
+        },
         "password": {
           "type": "object",
           "additionalProperties": false,

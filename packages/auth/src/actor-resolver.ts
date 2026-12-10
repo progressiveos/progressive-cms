@@ -9,7 +9,8 @@
 // layer (T019).
 
 import type { DbPool } from "@pcms/core";
-import type { ActorContext } from "./actor.js";
+import type { ActorContext, AuthFactor } from "./actor.js";
+import type { MfaRequirementGate } from "./authentication.js";
 import { AuthError } from "./errors.js";
 import { assertCreatorParentEnabled } from "./agent-bootstrap.js";
 import { createRoleService } from "./roles.js";
@@ -38,12 +39,15 @@ export interface ActorResolver {
     context?: TokenRequestContext,
   ): Promise<TokenAuthenticationResult>;
   /** Live browser session → USER ActorContext (role bundles resolved). */
-  sessionActor(session: ResolvedSession): Promise<ActorContext>;
+  sessionActor(
+    session: ResolvedSession,
+    options?: { allowPendingMfa?: boolean },
+  ): Promise<ActorContext>;
 }
 
 export function createActorResolver(
   pool: DbPool,
-  deps: { users: UserIdentityService },
+  deps: { users: UserIdentityService; isMfaRequired?: MfaRequirementGate },
 ): ActorResolver {
   const roles = createRoleService(pool);
 
@@ -133,21 +137,41 @@ export function createActorResolver(
       return { account, token, actor };
     },
 
-    async sessionActor(session: ResolvedSession): Promise<ActorContext> {
+    async sessionActor(session, options): Promise<ActorContext> {
       const user = await deps.users.findUserById(session.userId);
       if (user === null || user.status !== "ACTIVE") {
         // Disabled/removed users lose session usability on the next request.
         throw new AuthError("AUTH_SESSION_INVALID", "session is not usable", 401);
       }
-      const permissions = await roles.userPermissions(session.userId);
+      let permissions: ReadonlySet<string> | null;
+      const requireMfa = deps.isMfaRequired;
+      if (session.session.mfaPending) {
+        permissions = null;
+      } else if (session.session.mfaAt === null && requireMfa !== undefined) {
+        // A concurrent role grant must not land between policy and permission reads.
+        permissions = await pool.withTransaction(
+          async (db) => {
+            if (await requireMfa(user, db)) return null;
+            return roles.userPermissions(session.userId, db);
+          },
+          { isolation: "repeatable read" },
+        );
+      } else {
+        permissions = await roles.userPermissions(session.userId);
+      }
+      if (permissions === null && options?.allowPendingMfa !== true) {
+        throw new AuthError("AUTH_MFA_REQUIRED", "multi-factor authentication required", 403);
+      }
+      const primaryFactor: AuthFactor = session.session.oidc === null ? "password" : "oidc";
       return {
         type: "USER",
         id: session.userId,
-        permissions,
+        permissions: permissions ?? new Set(),
+        ...(permissions === null ? { mfaPending: true } : {}),
         siteKey: null,
         environment: null,
         strength: {
-          factors: session.session.mfaAt === null ? ["password"] : ["password", "totp"],
+          factors: session.session.mfaAt === null ? [primaryFactor] : [primaryFactor, "totp"],
           authenticatedAt: session.session.authenticatedAt,
           mfaAt: session.session.mfaAt,
         },

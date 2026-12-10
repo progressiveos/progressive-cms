@@ -7,21 +7,15 @@
 // enumeration-safe: the issue step returns the same shape whether or not the
 // address exists.
 import { createHash, randomBytes } from "node:crypto";
-import type { DbPool } from "@pcms/core";
+import type { DbClient, DbPool } from "@pcms/core";
 import { newStableId } from "@pcms/core";
-import type { ActorType } from "./actor.js";
-import { normalizeEmail } from "./email.js";
 import { AuthError } from "./errors.js";
-import { assertNoActiveOwner } from "./owner-invariant.js";
+import { assertNoActiveOwner, lockRoleChanges } from "./owner-invariant.js";
 import type { PasswordCredentialService } from "./password.js";
 import type { PasswordPolicy } from "./password-policy.js";
-import type { RoleService } from "./roles.js";
-import {
-  recordSecurityEvent,
-  type SecurityEventSink,
-  type SecurityTransport,
-} from "./security-events.js";
-import type { UserIdentityService, UserRecord } from "./users.js";
+import type { RoleChangeContext, RoleService } from "./roles.js";
+import { recordSecurityEvent, type SecurityEventSink } from "./security-events.js";
+import { createUserWithinTransaction, type UserIdentityService, type UserRecord } from "./users.js";
 
 export interface ProvisioningOptions {
   /** Invitation token lifetime (spec: one-time, time-limited). */
@@ -39,6 +33,8 @@ export interface ProvisioningService {
     displayName: string;
     email: string;
     password: string;
+    actorId?: string;
+    reason?: string;
   }): Promise<UserRecord>;
   /**
    * Admin user creation with an initial role + invitation token (spec §9).
@@ -49,6 +45,7 @@ export interface ProvisioningService {
     displayName: string;
     email: string;
     roleKey: string;
+    creator: RoleChangeContext;
   }): Promise<{ user: UserRecord; inviteToken: string; expiresAt: Date }>;
   /** Admin creates an account with an initial password; email stays unverified. */
   createUserWithPassword(input: {
@@ -56,7 +53,7 @@ export interface ProvisioningService {
     email: string;
     roleKey: string;
     password: string;
-    creator: { actorType: ActorType; actorId: string; transport: SecurityTransport };
+    creator: RoleChangeContext;
   }): Promise<UserRecord>;
   /** Invitation acceptance: sets the first password, verifies the email. */
   acceptInvite(input: { inviteToken: string; password: string }): Promise<UserRecord>;
@@ -96,11 +93,12 @@ export function createProvisioningService(
     kind: "invite" | "password_reset",
     ttlMilliseconds: number,
     createdBy: string | null,
+    db: DbClient = pool,
   ): Promise<{ token: string; expiresAt: Date }> {
     const token = randomBytes(32).toString("base64url");
     const tokenHash = sha256(token);
     const expiresAt = new Date(Date.now() + ttlMilliseconds);
-    await pool.query(
+    await db.query(
       `INSERT INTO auth_one_time_tokens (id, user_id, kind, token_hash, expires_at, created_by)
        VALUES ($1, $2, $3, $4, $5, $6)`,
       [newStableId(), userId, kind, tokenHash, expiresAt, createdBy],
@@ -138,124 +136,96 @@ export function createProvisioningService(
     return claimResult;
   }
 
+  async function recordCreated(
+    tx: DbClient,
+    context: RoleChangeContext,
+    userId: string,
+    role: string,
+    type: "USER_CREATED" | "OWNER_BOOTSTRAPPED" = "USER_CREATED",
+  ): Promise<void> {
+    await recordSecurityEvent(tx, deps.securitySink, {
+      type,
+      actorType: context.actorType,
+      actorId: context.actorId,
+      subjectType: "user",
+      subjectId: userId,
+      transport: context.transport,
+      metadata: {
+        role,
+        reason: context.reason,
+        ...(context.transport === "operator" ? { source: "local_cli" } : {}),
+      },
+    });
+  }
+
+  async function insertInitialPassword(tx: DbClient, userId: string, verifier: string) {
+    await tx.query(
+      "INSERT INTO auth_credentials (id, user_id, kind, verifier) VALUES ($1, $2, 'password', $3)",
+      [newStableId(), userId, verifier],
+    );
+  }
+
   return {
-    async bootstrapOwner(input): Promise<UserRecord> {
-      await deps.policy.validate(input.password); // before hashing (fail fast)
-      const verifier = await deps.passwords.hashPassword(input.password);
-      const userId = newStableId();
-      // Advisory lock serializes concurrent bootstraps on the same database.
-      await pool.withTransaction(async (tx) => {
-        await tx.query("SELECT pg_advisory_xact_lock(hashtext('pcms:auth:bootstrap-owner'))");
-        await assertNoActiveOwner(tx);
-        await tx.query("INSERT INTO users (id, display_name, status) VALUES ($1, $2, 'ACTIVE')", [
-          userId,
-          input.displayName.trim(),
-        ]);
-        await tx.query(
-          `INSERT INTO user_emails (user_id, email_normalized, email_display, verified_at, is_primary)
-           VALUES ($1, $2, $3, now(), true)`,
-          [userId, normalizeEmail(input.email), input.email.trim()],
-        );
-        await tx.query(
-          "INSERT INTO auth_credentials (id, user_id, kind, verifier) VALUES ($1, $2, 'password', $3)",
-          [newStableId(), userId, verifier],
-        );
-        await tx.query(
-          "INSERT INTO auth_user_roles (user_id, role_key, granted_by) VALUES ($1, 'OWNER', $2)",
-          [userId, "operator:bootstrap"],
-        );
-        // Through the tx client: the pool has its single connection busy
-        // with this transaction (a pool.query here would deadlock a max:1
-        // pool) and the event must commit atomically with the bootstrap.
-        await recordSecurityEvent(tx, deps.securitySink, {
-          type: "OWNER_BOOTSTRAPPED",
-          actorType: "OPERATOR",
-          actorId: "operator:bootstrap",
-          subjectType: "user",
-          subjectId: userId,
-          transport: "operator",
-        });
-      });
-      const user = await deps.users.findUserById(userId);
-      if (user === null) throw new AuthError("AUTH_VALIDATION", "bootstrap failed");
-      return user;
-    },
-
-    async createUserWithRole(
-      input,
-    ): Promise<{ user: UserRecord; inviteToken: string; expiresAt: Date }> {
-      const user = await deps.users.createUser({
-        displayName: input.displayName,
-        email: input.email,
-        emailVerified: false,
-      });
-      await deps.roles.assignRole(user.id, input.roleKey, "provisioning");
-      const { token, expiresAt } = await createOneTimeToken(
-        user.id,
-        "invite",
-        inviteTtl,
-        "provisioning",
-      );
-      await recordSecurityEvent(pool, deps.securitySink, {
-        type: "USER_CREATED",
-        actorType: "USER",
-        actorId: "provisioning",
-        subjectType: "user",
-        subjectId: user.id,
-        metadata: { role: input.roleKey },
-      });
-      return { user, inviteToken: token, expiresAt };
-    },
-
-    async createUserWithPassword(input): Promise<UserRecord> {
-      const displayName = input.displayName.trim();
-      if (displayName.length === 0 || displayName.length > 200) {
-        throw new AuthError("AUTH_VALIDATION", "display name must be 1–200 characters");
-      }
-      const email = normalizeEmail(input.email);
+    async bootstrapOwner(input) {
       await deps.policy.validate(input.password);
       const verifier = await deps.passwords.hashPassword(input.password);
-      const userId = newStableId();
-
-      await pool.withTransaction(async (tx) => {
-        const role = await tx.query("SELECT key FROM auth_roles WHERE key = $1 FOR KEY SHARE", [
-          input.roleKey,
-        ]);
-        if (role.rows.length === 0) {
-          throw new AuthError("AUTH_VALIDATION", `unknown role "${input.roleKey}"`, 404);
-        }
-        await tx.query("INSERT INTO users (id, display_name, status) VALUES ($1, $2, 'ACTIVE')", [
-          userId,
-          displayName,
-        ]);
-        await tx.query(
-          `INSERT INTO user_emails (user_id, email_normalized, email_display, verified_at, is_primary)
-           VALUES ($1, $2, $3, NULL, true)`,
-          [userId, email, input.email.trim()],
-        );
-        await tx.query(
-          `INSERT INTO auth_credentials (id, user_id, kind, verifier)
-           VALUES ($1, $2, 'password', $3)`,
-          [newStableId(), userId, verifier],
-        );
-        await tx.query(
-          "INSERT INTO auth_user_roles (user_id, role_key, granted_by) VALUES ($1, $2, $3)",
-          [userId, input.roleKey, input.creator.actorId],
-        );
-        await recordSecurityEvent(tx, deps.securitySink, {
-          type: "USER_CREATED",
-          actorType: input.creator.actorType,
-          actorId: input.creator.actorId,
-          subjectType: "user",
-          subjectId: userId,
-          transport: input.creator.transport,
-          metadata: { role: input.roleKey },
-        });
+      const context: RoleChangeContext = {
+        actorType: "OPERATOR",
+        actorId: input.actorId ?? "operator:bootstrap",
+        transport: "operator",
+        reason: input.reason ?? "first_local_owner",
+      };
+      return pool.withTransaction(async (tx) => {
+        await lockRoleChanges(tx);
+        await assertNoActiveOwner(tx);
+        const user = await createUserWithinTransaction(tx, { ...input, emailVerified: true });
+        await deps.roles.assignInitialRole(tx, user.id, "OWNER", context, deps.securitySink);
+        await insertInitialPassword(tx, user.id, verifier);
+        await recordCreated(tx, context, user.id, "OWNER", "OWNER_BOOTSTRAPPED");
+        return user;
       });
+    },
 
-      const user = await deps.users.findUserById(userId);
-      if (user === null) throw new AuthError("AUTH_VALIDATION", "user creation failed");
-      return user;
+    async createUserWithRole(input) {
+      return pool.withTransaction(async (tx) => {
+        await lockRoleChanges(tx);
+        const user = await createUserWithinTransaction(tx, input);
+        await deps.roles.assignInitialRole(
+          tx,
+          user.id,
+          input.roleKey,
+          input.creator,
+          deps.securitySink,
+        );
+        const { token, expiresAt } = await createOneTimeToken(
+          user.id,
+          "invite",
+          inviteTtl,
+          input.creator.actorId,
+          tx,
+        );
+        await recordCreated(tx, input.creator, user.id, input.roleKey);
+        return { user, inviteToken: token, expiresAt };
+      });
+    },
+
+    async createUserWithPassword(input) {
+      await deps.policy.validate(input.password);
+      const verifier = await deps.passwords.hashPassword(input.password);
+      return pool.withTransaction(async (tx) => {
+        await lockRoleChanges(tx);
+        const user = await createUserWithinTransaction(tx, input);
+        await deps.roles.assignInitialRole(
+          tx,
+          user.id,
+          input.roleKey,
+          input.creator,
+          deps.securitySink,
+        );
+        await insertInitialPassword(tx, user.id, verifier);
+        await recordCreated(tx, input.creator, user.id, input.roleKey);
+        return user;
+      });
     },
 
     async acceptInvite(input): Promise<UserRecord> {
