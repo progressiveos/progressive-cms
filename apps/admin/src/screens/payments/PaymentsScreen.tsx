@@ -5,11 +5,10 @@
 // (trusted catalog types + instance configuration with `payments.configure`,
 // safe offline test, disable/enable lifecycle), Events & diagnostics
 // (inbound callbacks incl. retained orphans). No credentials are ever
-// displayed — configuration carries secret REFERENCES only. Refund/cancel
-// controls are deliberately absent until the S7 financial safety gates pass.
+// displayed — configuration carries secret REFERENCES only.
 import { useCallback, useEffect, useState } from "react";
 import { apiDelete, apiGet, apiPatch, apiPost, describeApiError } from "../../api/client.js";
-import { useRoute } from "../../layout/router.js";
+import { navigate, useRoute } from "../../layout/router.js";
 import { useAuth } from "../../auth/AuthContext.js";
 import {
   Badge,
@@ -26,7 +25,9 @@ import {
 import { t } from "../../i18n/index.js";
 import { ProviderSettingsDialog } from "./ProviderSettingsDialog.js";
 
-interface PaymentWire {
+import { PaymentDetail, orderNumber } from "./PaymentDetail.js";
+
+export interface PaymentWire {
   readonly id: string;
   readonly provider_instance_id: string;
   readonly external_payment_id: string | null;
@@ -57,14 +58,6 @@ interface ProviderTypeWire {
   readonly secret_requirements: readonly string[];
   readonly config_schema: Record<string, unknown>;
   readonly accepts_instance_config: boolean;
-}
-interface EventWire {
-  readonly id: string;
-  readonly event_type: string;
-  readonly source: string;
-  readonly actor_id: string | null;
-  readonly provider_event_id: string | null;
-  readonly created_at: string;
 }
 interface InboundWire {
   readonly id: string;
@@ -124,27 +117,17 @@ function PaymentsTab() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [offset, setOffset] = useState(0);
-  const [detail, setDetail] = useState<PaymentWire | null>(null);
-  const [timeline, setTimeline] = useState<EventWire[] | null>(null);
-  const [refunds, setRefunds] = useState<
-    readonly {
-      id: string;
-      status: string;
-      amount: number;
-      provider_refund_id: string | null;
-      attempts: number;
-      last_error: string | null;
-      created_by: string;
-      created_at: string;
-    }[]
-  >([]);
-  const [refundAmount, setRefundAmount] = useState("");
-  const [refundReason, setRefundReason] = useState("");
-  const [actionNote, setActionNote] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const route = useRoute();
+  const detailId = route.query.get("payment");
   const limit = 25;
 
-  const load = useCallback(() => {
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!canRead || detailId !== null) {
+      setPayments(null);
+      return;
+    }
+    let disposed = false;
     setError(null);
     const params = new URLSearchParams();
     if (status !== "") params.set("status", status);
@@ -154,227 +137,22 @@ function PaymentsTab() {
     params.set("limit", String(limit));
     params.set("offset", String(offset));
     apiGet<{ items: PaymentWire[] }>(`/payments?${params.toString()}`)
-      .then((result) => setPayments(result.items))
-      .catch((cause: unknown) => setError(describeApiError(cause)));
-  }, [status, search, from, to, offset]);
-
-  useEffect(() => {
-    if (canRead) load();
-  }, [canRead, load]);
-
-  const openDetail = (payment: PaymentWire) => {
-    setDetail(payment);
-    apiGet<{ items: EventWire[] }>(`/payments/${payment.id}/events`)
-      .then((result) => setTimeline(result.items))
-      .catch((cause: unknown) => setTimeline([]));
-    apiGet<{
-      items: {
-        id: string;
-        status: string;
-        amount: number;
-        provider_refund_id: string | null;
-        attempts: number;
-        last_error: string | null;
-        created_by: string;
-        created_at: string;
-      }[];
-    }>(`/payments/${payment.id}/refunds`)
-      .then((result) => setRefunds(result.items))
-      .catch(() => setRefunds([]));
-  };
-
-  const requestRefund = (paymentId: string, amount: number | null) => {
-    setActionError(null);
-    apiPost<{ refund_intent_id: string }>(`/payments/${paymentId}/refund`, {
-      ...(amount === null ? {} : { amount }),
-      reason: refundReason.trim() === "" ? "operator request" : refundReason.trim(),
-    })
-      .then((result) => {
-        setActionNote(t("payments.refund_recorded", { id: result.refund_intent_id }));
-        setRefundAmount("");
-        setRefundReason("");
-        openDetail({ ...detail!, status: "REFUND_REQUESTED" });
-      })
-      .catch((cause: unknown) => setActionError(describeApiError(cause)));
-  };
-
-  const requestCancel = (paymentId: string) => {
-    setActionError(null);
-    if (!window.confirm(t("payments.cancel_confirm"))) return;
-    apiPost(`/payments/${paymentId}/cancel`, {})
-      .then(() => {
-        setActionNote(t("payments.cancel_done"));
-        openDetail({ ...detail!, status: "CANCELLED" });
-      })
-      .catch((cause: unknown) => setActionError(describeApiError(cause)));
-  };
+      .then(result => { if (!disposed) setPayments(result.items); })
+      .catch((cause: unknown) => { if (!disposed) setError(describeApiError(cause)); });
+    return () => { disposed = true; };
+  }, [canRead, detailId, revision, status, search, from, to, offset]);
 
   if (!canRead) return <EmptyState title={t("core.forbidden")} />;
+  if (detailId !== null)
+    return <PaymentDetail key={detailId} id={detailId} shopOrder={route.query.get("shop_order")} />;
   if (error !== null) return <ErrorPanel message={error} />;
   if (payments === null) return <Spinner />;
-
-  if (detail !== null) {
-    return (
-      <div>
-        <Button
-          variant="ghost"
-          onClick={() => {
-            setDetail(null);
-            setTimeline(null);
-          }}
-        >
-          ← {t("payments.back_to_list")}
-        </Button>
-        <Card title={`${formatAmount(detail.amount, detail.currency)} · ${detail.id}`}>
-          <div style={{ display: "grid", gap: 6 }}>
-            <Badge tone={STATUS_TONE[detail.status] ?? "neutral"}>
-              {statusLabel(detail.status)}
-            </Badge>
-            <div>
-              {t("payments.field_provider_instance")}: <code>{detail.provider_instance_id}</code>
-            </div>
-            <div>
-              {t("payments.field_external_id")}: <code>{detail.external_payment_id ?? "—"}</code>
-            </div>
-            <div>
-              {t("payments.field_subject")}: {detail.subject_type}/{detail.subject_id}
-            </div>
-            {detail.description !== null ? <div>{detail.description}</div> : null}
-            <div>
-              {t("payments.field_created")}: {new Date(detail.created_at).toLocaleString()}
-            </div>
-            {detail.paid_at !== null ? (
-              <div>
-                {t("payments.field_paid")}: {new Date(detail.paid_at).toLocaleString()}
-              </div>
-            ) : null}
-            {detail.metadata !== null && Object.keys(detail.metadata).length > 0 ? (
-              <div>
-                {t("payments.field_metadata")}: <code>{JSON.stringify(detail.metadata)}</code>
-              </div>
-            ) : null}
-          </div>
-        </Card>
-        <Card title={t("payments.refund_intents")}>
-          {refunds.length === 0 ? (
-            <EmptyState title={t("payments.refunds_empty")} />
-          ) : (
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr>
-                  <th style={{ textAlign: "start" }}>{t("payments.col_status")}</th>
-                  <th style={{ textAlign: "start" }}>{t("payments.col_amount")}</th>
-                  <th style={{ textAlign: "start" }}>{t("payments.col_provider_refund")}</th>
-                  <th style={{ textAlign: "start" }}>{t("payments.col_attempts")}</th>
-                  <th style={{ textAlign: "start" }}>{t("payments.col_error")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {refunds.map((intent) => (
-                  <tr key={intent.id}>
-                    <td>
-                      <Badge
-                        tone={
-                          intent.status === "SUCCEEDED"
-                            ? "success"
-                            : intent.status === "NEEDS_REVIEW"
-                              ? "warning"
-                              : intent.status === "FAILED"
-                                ? "danger"
-                                : "neutral"
-                        }
-                      >
-                        {intent.status}
-                      </Badge>
-                      {intent.status === "NEEDS_REVIEW" ? (
-                        <div style={{ fontSize: "0.85em", opacity: 0.75 }}>
-                          {t("payments.needs_review_hint")}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td>{intent.amount.toFixed(2)}</td>
-                    <td>
-                      <code>{intent.provider_refund_id ?? t("payments.col_none")}</code>
-                    </td>
-                    <td>{intent.attempts}</td>
-                    <td>{intent.last_error ?? t("payments.col_none")}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {auth.can("payments.refund") &&
-          (detail.status === "SUCCEEDED" || detail.status === "PARTIALLY_REFUNDED") ? (
-            <div
-              style={{
-                display: "flex",
-                gap: 8,
-                flexWrap: "wrap",
-                alignItems: "end",
-                marginTop: 10,
-              }}
-            >
-              <Field label={t("payments.refund_amount")}>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  value={refundAmount}
-                  onChange={(event) => setRefundAmount(event.currentTarget.value)}
-                  placeholder={t("payments.refund_full_hint")}
-                />
-              </Field>
-              <Field label={t("payments.refund_reason")}>
-                <Input
-                  value={refundReason}
-                  onChange={(event) => setRefundReason(event.currentTarget.value)}
-                />
-              </Field>
-              <Button
-                onClick={() =>
-                  requestRefund(detail.id, refundAmount.trim() === "" ? null : Number(refundAmount))
-                }
-              >
-                {t("payments.refund_request")}
-              </Button>
-              <span style={{ opacity: 0.7 }}>{t("payments.refund_async_hint")}</span>
-            </div>
-          ) : null}
-          {auth.can("payments.cancel") &&
-          (detail.status === "CREATED" || detail.status === "PENDING") ? (
-            <div style={{ marginTop: 8 }}>
-              <Button variant="ghost" onClick={() => requestCancel(detail.id)}>
-                {t("payments.cancel_request")}
-              </Button>
-            </div>
-          ) : null}
-          {actionNote !== null ? <p>{actionNote}</p> : null}
-          {actionError !== null ? <ErrorPanel message={actionError} /> : null}
-        </Card>
-        <Card title={t("payments.timeline")}>
-          {timeline === null ? (
-            <Spinner />
-          ) : timeline.length === 0 ? (
-            <EmptyState title={t("payments.timeline_empty")} />
-          ) : (
-            <ol style={{ display: "grid", gap: 6, margin: 0, paddingLeft: 18 }}>
-              {timeline.map((event) => (
-                <li key={event.id}>
-                  <code>{event.event_type}</code> · {new Date(event.created_at).toLocaleString()}
-                  {event.provider_event_id !== null ? (
-                    <>
-                      {" · "}
-                      <code>{event.provider_event_id}</code>
-                    </>
-                  ) : null}
-                </li>
-              ))}
-            </ol>
-          )}
-        </Card>
-      </div>
-    );
-  }
+  const openDetail = (payment: PaymentWire) => {
+    const params = new URLSearchParams({ payment: payment.id });
+    if (payment.subject_type === "order" && payment.metadata?.extension_id === "progressive.shop")
+      params.set("shop_order", payment.subject_id);
+    navigate("/payments?" + params.toString());
+  };
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
@@ -415,7 +193,7 @@ function PaymentsTab() {
         <Button
           onClick={() => {
             setOffset(0);
-            load();
+            setRevision(n => n + 1);
           }}
         >
           {t("payments.apply")}
@@ -445,7 +223,7 @@ function PaymentsTab() {
                   </Badge>
                 </td>
                 <td>
-                  {payment.subject_type}/{payment.subject_id}
+                  {orderNumber(payment) ?? `${payment.subject_type}/${payment.subject_id}`}
                 </td>
                 <td>
                   <code>{payment.external_payment_id ?? "—"}</code>
@@ -771,13 +549,8 @@ export function PaymentsScreen() {
   // instance form — merchant credentials are never edited in two places.
   const route = useRoute();
   const requestedTab = route.query.get("tab");
-  const [tab, setTab] = useState(
-    requestedTab === "providers" || requestedTab === "events" ? requestedTab : "payments",
-  );
+  const tab = requestedTab === "providers" || requestedTab === "events" ? requestedTab : "payments";
   const openInstance = route.query.get("instance");
-  useEffect(() => {
-    if (requestedTab === "providers" || requestedTab === "events") setTab(requestedTab);
-  }, [requestedTab]);
   return (
     <div data-testid="payments-screen">
       <h1>{t("payments.title")}</h1>
@@ -789,7 +562,7 @@ export function PaymentsScreen() {
           { id: "events", title: t("payments.tab_events") },
         ]}
         active={tab}
-        onSelect={setTab}
+        onSelect={value => navigate(value === "payments" ? "/payments" : "/payments?tab=" + value)}
       />
       {tab === "payments" ? <PaymentsTab /> : null}
       {tab === "providers" ? <ProvidersTab openInstanceId={openInstance} /> : null}

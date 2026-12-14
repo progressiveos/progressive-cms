@@ -6,8 +6,10 @@
 // transitions are guarded by the state machine and no-op replays return
 // the unchanged payment. Provider network calls NEVER run inside a DB
 // transaction.
+import { setTimeout as delay } from "node:timers/promises";
 import { type Clock, type DbClient, type DbPool, newStableId, type StableId } from "@pcms/core";
 import { assertTrustedEndpoints } from "./endpoint-policy.js";
+import { allocateRefund, readReceipt, refundReceipt, remainingLines, saveReceipt } from "./refund-receipt.js";
 import { PaymentError } from "./errors.js";
 import { amountLt, isSupportedCurrency, toMinorUnits } from "./money.js";
 import {
@@ -23,6 +25,7 @@ import {
   type PaymentProvider,
   type PaymentProviderRegistry,
   type PaymentSecrets,
+  type ProviderCreateInput,
 } from "./providers.js";
 import { loadInstanceCredentialSnapshot, resolveRequiredCredentials } from "./readiness.js";
 import type { PaymentSecretBox } from "./runtime-secrets.js";
@@ -117,6 +120,12 @@ interface EventRow {
   inbound_event_id: string | null;
   payload: unknown;
   created_at: Date;
+}
+
+// Standalone lead payments have no checkout receipt contract. Never infer a
+// missing order snapshot from mutable merchant settings or browser input.
+function fiscalCheckout(payment: Payment) {
+  return payment.subjectType === "order" || typeof payment.metadata["extension_id"] === "string";
 }
 
 function round2(value: number): number {
@@ -289,19 +298,28 @@ export function createPaymentService(deps: {
     readonly paymentId: string;
     readonly amount: number;
     readonly providerRefundId: string | null | undefined;
-  }): Promise<void> {
+    readonly callback?: { providerEventId: string; inboundEventId?: string };
+  }): Promise<{ payment: Payment; applied: boolean }> {
     const { intentId, paymentId, amount, providerRefundId } = input;
-    await pool.withTransaction(async (tx) => {
+    return pool.withTransaction(async (tx) => {
       const locked = await getWithinTx(tx, paymentId, true);
-      const current = await tx.query<{ status: string }>(
-        "SELECT status FROM payment_refund WHERE id = $1 FOR UPDATE",
-        [intentId],
+      if (locked === null) throw new PaymentError("PAYMENT_NOT_FOUND", "payment vanished");
+      const current = await tx.query<{ status: string; provider_refund_id: string | null }>(
+        `SELECT status, provider_refund_id FROM payment_refund
+         WHERE id = $1 AND payment_id = $2 AND provider_instance_id = $3
+           AND amount = $4 AND currency = $5 FOR UPDATE`,
+        [intentId, paymentId, locked.providerInstanceId, amount, locked.currency],
       );
-      if (current.rows[0]?.status === "SUCCEEDED") return;
-      if (!["SUBMITTED", "NEEDS_REVIEW"].includes(current.rows[0]?.status ?? "")) {
+      const intent = current.rows[0];
+      if (
+        !intent ||
+        (input.callback && intent.provider_refund_id !== providerRefundId) ||
+        (intent.provider_refund_id && providerRefundId && intent.provider_refund_id !== providerRefundId)
+      ) throw new PaymentError("PAYMENT_INBOUND_INVALID", "refund intent identity mismatch");
+      if (intent.status === "SUCCEEDED") return { payment: locked, applied: false };
+      if (!["SUBMITTED", "NEEDS_REVIEW"].includes(intent.status)) {
         throw new PaymentError("PAYMENT_REQUEST_INVALID", "refund intent is no longer executable");
       }
-      if (locked === null) throw new PaymentError("PAYMENT_NOT_FOUND", "payment vanished");
       const nextRemainder = round2(locked.amount - locked.refundedAmount - amount);
       if (nextRemainder < 0) {
         throw new PaymentError(
@@ -327,11 +345,72 @@ export function createPaymentService(deps: {
       );
       await appendEvent(tx, paymentId, {
         eventType: target,
-        source: "system",
+        source: input.callback ? "provider" : "system",
+        ...input.callback,
         payload: { amount, refunded_amount: next.refundedAmount, refund_intent_id: intentId },
       });
       await writeOutbox(tx, next, locked.status);
+      return { payment: next, applied: true };
     });
+  }
+
+  // IP/signature verification precedes persistence. Confirm the refund independently
+  // with this merchant's credentials. No network call or wait holds a row lock.
+  async function processRefundCallback(
+    instance: PaymentProviderInstanceLike,
+    parsed: ParsedCallback,
+    inboundEventId?: string,
+  ): Promise<{ payment: Payment; applied: boolean; deferred?: boolean }> {
+    const { externalRefundId, externalPaymentId, amount, currency, providerEventId } = parsed;
+    if (
+      !externalRefundId || !externalPaymentId || !providerEventId ||
+      parsed.outcome !== "SUCCEEDED" || !currency || !amount || !Number.isFinite(amount) || amount <= 0
+    ) throw new PaymentError("PAYMENT_INBOUND_INVALID", "invalid refund notification");
+    const located = await pool.query<PaymentRow>(
+      "SELECT * FROM payment WHERE provider_instance_id = $1 AND external_payment_id = $2",
+      [instance.id, externalPaymentId],
+    );
+    if (located.rows.length !== 1)
+      throw new PaymentError("PAYMENT_NOT_FOUND", "refund references an unknown payment");
+    const payment = rowToPayment(located.rows[0]!);
+    if (currency !== payment.currency || amount > payment.amount)
+      throw new PaymentError("PAYMENT_INBOUND_INVALID", "invalid refund amount or currency");
+    const { provider, secrets } = await wiringFor(instance);
+    if (!provider.getRefund)
+      throw new PaymentError("PAYMENT_INBOUND_INVALID", "refund cannot be verified");
+    const remote = await provider.getRefund(externalRefundId, secrets);
+    if (remote === null) return { payment, applied: false, deferred: true };
+    if (
+      remote.externalRefundId !== externalRefundId || remote.externalPaymentId !== externalPaymentId ||
+      remote.amount !== amount || remote.currency !== currency || remote.status === "FAILED"
+    ) throw new PaymentError("PAYMENT_INBOUND_INVALID", "refund does not match the provider record");
+    if (remote.status !== "SUCCEEDED") return { payment, applied: false, deferred: true };
+
+    // The notification can beat the worker's POST response. Only that response
+    // binds the idempotency key to a provider refund id. Equal partial amounts
+    // are NOT sufficient to associate a refund with an unbound intent.
+    for (const wait of [0, 50, 150, 300, 500]) {
+      if (wait) await delay(wait);
+      const result = await pool.query<{ id: string; provider_refund_id: string | null }>(
+        `SELECT id, provider_refund_id FROM payment_refund
+         WHERE payment_id = $1 AND provider_instance_id = $2 AND amount = $3 AND currency = $4
+           AND (provider_refund_id = $5 OR (provider_refund_id IS NULL AND status = 'SUBMITTED'))`,
+        [payment.id, instance.id, amount, currency, externalRefundId],
+      );
+      const bound = result.rows.filter((row) => row.provider_refund_id === externalRefundId);
+      if (bound.length === 1)
+        return applyConfirmedRefund({
+          intentId: bound[0]!.id,
+          paymentId: payment.id,
+          amount,
+          providerRefundId: externalRefundId,
+          callback: { providerEventId, ...(inboundEventId === undefined ? {} : { inboundEventId }) },
+        });
+      if (result.rows.length !== 1)
+        throw new PaymentError("PAYMENT_INBOUND_INVALID", "no unique matching refund intent");
+    }
+    // Persisted RECEIVED is picked up by payments.inbound.recover after a slow POST.
+    return { payment, applied: false, deferred: true };
   }
 
   async function appendEvent(
@@ -595,7 +674,9 @@ export function createPaymentService(deps: {
         readonly idempotency_key: string;
         readonly metadata: Record<string, unknown>;
       },
-      reserve: (tx: DbClient) => Promise<{ readonly amount: number; readonly currency: string }>,
+      reserve: (tx: DbClient) => Promise<
+        Pick<ProviderCreateInput, "amount" | "currency" | "returnUrl" | "receipt"> & { readonly orderNumber?: string }
+      >,
       actor: PaymentActor,
     ): Promise<{ readonly payment: Payment; readonly replayed: boolean }> {
       const instance = await instances.get(base.provider_instance_id);
@@ -615,7 +696,12 @@ export function createPaymentService(deps: {
             `pcms:extension-payment-key:${base.idempotency_key}`,
           ]);
           const snapshot = await reserve(tx);
-          const input: CreatePaymentInput = { ...base, ...snapshot };
+          const input: CreatePaymentInput = {
+            ...base,
+            metadata: { ...base.metadata, ...(snapshot.orderNumber ? { order_number: snapshot.orderNumber } : {}) },
+            amount: snapshot.amount,
+            currency: snapshot.currency,
+          };
           validateCreateInput(input);
           const existing = await tx.query<PaymentRow>(
             `SELECT * FROM payment WHERE idempotency_key = $1 AND metadata->>'extension_id' = $2`,
@@ -635,7 +721,14 @@ export function createPaymentService(deps: {
                 "PAYMENT_DUPLICATE_REQUEST",
                 "idempotency key already used with a different payload",
               );
-            return { payment, replayed: true };
+            // The first checkout owns the fiscal snapshot even if a retry
+            // resolves a changed contact or a different tax configuration.
+            if (provider.requiresPartialRefundReceipt && payment.status === "CREATED") {
+              const receipt = await readReceipt(tx, secretBox?.(), payment);
+              const { receipt: _current, ...rest } = snapshot;
+              return { payment, replayed: true, snapshot: { ...rest, ...(receipt && { receipt }) } };
+            }
+            return { payment, replayed: true, snapshot };
           }
           const active = await tx.query<PaymentRow>(
             `SELECT * FROM payment WHERE subject_type = $1 AND subject_id = $2
@@ -652,7 +745,9 @@ export function createPaymentService(deps: {
           const payment = await getWithinTx(tx, paymentId, false);
           if (payment === null)
             throw new PaymentError("PAYMENT_NOT_FOUND", "payment vanished after insert");
-          return { payment, replayed: false };
+          if (provider.requiresPartialRefundReceipt && provider.acceptsReceipt && snapshot.receipt)
+            await saveReceipt(tx, secretBox?.(), payment, snapshot.receipt);
+          return { payment, replayed: false, snapshot };
         })
         .catch((error: unknown) => {
           const dbError = error as { code?: string; constraint?: string };
@@ -668,10 +763,16 @@ export function createPaymentService(deps: {
           throw error;
         });
       if (result.payment.status === "CREATED" && result.payment.externalPaymentId === null) {
-        const settled = await this.callProviderAndSettle(provider, instance, result.payment, actor);
+        const settled = await this.callProviderAndSettle(
+          provider,
+          instance,
+          result.payment,
+          actor,
+          result.snapshot,
+        );
         return { payment: settled.payment, replayed: result.replayed };
       }
-      return result;
+      return { payment: result.payment, replayed: result.replayed };
     },
     /**
      * Create with CMS-owned idempotency (spec §33): replays of the same
@@ -756,6 +857,7 @@ export function createPaymentService(deps: {
       instance: PaymentProviderInstanceLike,
       payment: Payment,
       actor?: PaymentActor,
+      checkout?: Pick<ProviderCreateInput, "returnUrl" | "receipt">,
     ): Promise<{ readonly payment: Payment; readonly replayed: boolean }> {
       // Credentials and the configured adapter are resolved HERE, per call:
       // a settings change is visible to the next action without a restart.
@@ -845,6 +947,10 @@ export function createPaymentService(deps: {
             ...(payment.description === null ? {} : { description: payment.description }),
             idempotencyKey: `pcms:${payment.id}`,
             metadata: payment.metadata,
+            ...(checkout?.returnUrl === undefined ? {} : { returnUrl: checkout.returnUrl }),
+            ...(configured.acceptsReceipt && checkout?.receipt !== undefined
+              ? { receipt: checkout.receipt }
+              : {}),
           },
           secrets,
         );
@@ -887,7 +993,7 @@ export function createPaymentService(deps: {
       readonly providerInstanceId: string;
       readonly parsed: ParsedCallback;
       readonly inboundEventId?: string;
-    }): Promise<{ readonly payment: Payment; readonly applied: boolean }> {
+    }): Promise<{ readonly payment: Payment; readonly applied: boolean; readonly deferred?: boolean }> {
       const instance = await instances.get(input.providerInstanceId);
       if (instance === null) {
         throw new PaymentError(
@@ -899,6 +1005,8 @@ export function createPaymentService(deps: {
       if (provider === undefined) {
         throw new PaymentError("PAYMENT_PROVIDER_UNKNOWN", "provider not registered");
       }
+      if (input.parsed.externalRefundId !== undefined)
+        return processRefundCallback(instance, input.parsed, input.inboundEventId);
       if (input.parsed.externalPaymentId === null && input.parsed.idempotencyKey === null) {
         throw new PaymentError("PAYMENT_INBOUND_INVALID", "callback carries no payment reference");
       }
@@ -1030,7 +1138,12 @@ export function createPaymentService(deps: {
      */
     async refund(
       paymentId: string,
-      input: { readonly amount?: number; readonly reason?: string },
+      input: {
+        readonly amount?: number;
+        readonly reason?: string;
+        readonly expected_refunded_minor?: number;
+        readonly line_amounts_minor?: readonly number[];
+      },
       actor: PaymentActor,
     ): Promise<{ readonly payment: Payment; readonly intentId: string }> {
       const payment = await this.getForUpdate(paymentId);
@@ -1051,7 +1164,7 @@ export function createPaymentService(deps: {
       const amount = input.amount === undefined ? remaining : input.amount;
       // Integer minor-unit checks — no float tolerance paths (S7 money).
       try {
-        toMinorUnits(amount, payment.currency);
+        if (toMinorUnits(amount, payment.currency) <= 0) throw new Error("non-positive refund");
       } catch (error) {
         throw new PaymentError(
           "PAYMENT_REQUEST_INVALID",
@@ -1073,7 +1186,13 @@ export function createPaymentService(deps: {
         // NOT lock (S7 corpus finding: both guards saw zero rows, the loser
         // surfaced a raw 23505 instead of this error code); the partial
         // unique index backs the guarantee at the DB level.
-        await getWithinTx(tx, paymentId, true);
+        const locked = await getWithinTx(tx, paymentId, true);
+        if (!locked || locked.providerInstanceId !== payment.providerInstanceId ||
+            locked.status !== payment.status || locked.refundedAmount !== payment.refundedAmount ||
+            locked.amount !== payment.amount || locked.currency !== payment.currency ||
+            (input.expected_refunded_minor !== undefined &&
+              input.expected_refunded_minor !== toMinorUnits(locked.refundedAmount, locked.currency)))
+          throw new PaymentError("PAYMENT_REFUND_EXCEEDS_AMOUNT", "refund balance changed");
         const active = await tx.query(
           // B3: NEEDS_REVIEW is an UNKNOWN outcome — it still reserves the
           // amount, so a new refund key cannot start a second movement while
@@ -1088,11 +1207,22 @@ export function createPaymentService(deps: {
             "another refund for this payment is already in flight",
           );
         }
+        let allocation: number[] | undefined;
+        if (provider.requiresPartialRefundReceipt && fiscalCheckout(locked) && amount < locked.amount) {
+          const receipt = await readReceipt(tx, secretBox?.(), locked);
+          if (!receipt) throw new PaymentError("PAYMENT_REQUEST_INVALID", "original receipt required");
+          allocation = allocateRefund(await remainingLines(tx, locked, receipt),
+            toMinorUnits(amount, locked.currency), input.line_amounts_minor);
+          // Preflight the fiscal item count before committing a money operation.
+          refundReceipt(receipt, locked, amount, allocation);
+        } else if (input.line_amounts_minor !== undefined) {
+          throw new PaymentError("PAYMENT_REQUEST_INVALID", "unexpected fiscal allocation");
+        }
         await tx.query(
           `INSERT INTO payment_refund
              (id, payment_id, provider_instance_id, amount, currency, status,
-              idempotency_key, created_by)
-           VALUES ($1, $2, $3, $4, $5, 'REQUESTED', $6, $7)`,
+              idempotency_key, created_by, receipt_allocation)
+           VALUES ($1, $2, $3, $4, $5, 'REQUESTED', $6, $7, $8)`,
           [
             intentId,
             paymentId,
@@ -1101,6 +1231,7 @@ export function createPaymentService(deps: {
             payment.currency,
             idempotencyKey,
             `${actor.type}:${actor.id}`,
+            allocation ? JSON.stringify(allocation) : null,
           ],
         );
         await appendEvent(tx, paymentId, {
@@ -1114,9 +1245,41 @@ export function createPaymentService(deps: {
       return { payment, intentId: recorded };
     },
 
+    // One consistent read for Admin. Never pass the snapshot or contact to the API.
+    async refundOverview(paymentId: string) {
+      return pool.withTransaction(async (tx) => {
+        const row = await tx.query<PaymentRow>(
+          "SELECT * FROM payment WHERE id=$1 FOR SHARE", [paymentId]);
+        if (!row.rows[0]) throw new PaymentError("PAYMENT_NOT_FOUND", "payment not found");
+        const payment = rowToPayment(row.rows[0]);
+        const items = await this.listRefundIntents(paymentId, tx);
+        const source = await tx.query<{ provider_type: string }>(
+          "SELECT provider_type FROM payment_provider_instance WHERE id=$1", [payment.providerInstanceId]);
+        const provider = providers.get(source.rows[0]?.provider_type ?? "");
+        const required = provider?.requiresPartialRefundReceipt === true && fiscalCheckout(payment);
+        let lines: { description: string; remaining_minor: number }[] = [];
+        if (required && ["SUCCEEDED", "PARTIALLY_REFUNDED"].includes(payment.status)) {
+          try {
+            const receipt = await readReceipt(tx, secretBox?.(), payment);
+            if (receipt) {
+              const remaining = await remainingLines(tx, payment, receipt);
+              lines = receipt.items.map((item, i) => ({
+                description: item.description, remaining_minor: remaining[i]!,
+              }));
+            }
+          } catch (error) {
+            // An unreadable historic receipt must not block a one-shot full refund.
+            if (!(error instanceof PaymentError)) throw error;
+          }
+        }
+        return { payment, items, lines, receipt_required: required,
+          supports_refund: provider?.capabilities().refund === true };
+      });
+    },
+
     /** Lists intents of one payment (Admin detail, diagnostics). */
-    async listRefundIntents(paymentId: string) {
-      const result = await pool.query<{
+    async listRefundIntents(paymentId: string, executor: DbClient = pool) {
+      const result = await executor.query<{
         id: string;
         status: string;
         amount: string;
@@ -1161,7 +1324,11 @@ export function createPaymentService(deps: {
       if (provider.getPayment === undefined) {
         throw new PaymentError("PAYMENT_CAPABILITY_UNSUPPORTED", "provider cannot sync");
       }
-      const remote = await provider.getPayment(payment.externalPaymentId, secrets);
+      const remote = await provider.getPayment(payment.externalPaymentId, secrets, {
+        paymentId: payment.id,
+        amount: payment.amount,
+        currency: payment.currency,
+      });
       if (remote === null) {
         throw new PaymentError("PAYMENT_NOT_FOUND", "provider no longer knows this payment");
       }
@@ -1207,9 +1374,10 @@ export function createPaymentService(deps: {
         first_submitted_proven: boolean;
         provider_refund_id: string | null;
         confirmations: number;
+        receipt_allocation: unknown;
       }>(
         `SELECT id, payment_id, amount::text AS amount, currency, status, idempotency_key, attempts,
-                first_submitted_at, first_submitted_proven, provider_refund_id, confirmations
+                first_submitted_at, first_submitted_proven, provider_refund_id, confirmations, receipt_allocation
          FROM payment_refund WHERE id = $1`,
         [intentId],
       );
@@ -1241,20 +1409,22 @@ export function createPaymentService(deps: {
       // B1: a previous answer already named the provider's refund object, and
       // it was not final. Confirm THAT object — a lookup, not a second money
       // POST.
-      if (intent.status === "SUBMITTED" && intent.provider_refund_id !== null) {
-        const remote =
-          provider.getRefund === undefined
-            ? null
-            : await provider.getRefund(intent.provider_refund_id, secrets);
-        if (remote !== null) {
-          return this.settleRefundFromProvider(
-            intentId,
-            intent.payment_id,
-            amount,
-            remote.status,
-            intent.provider_refund_id,
-          );
-        }
+      if (intent.status === "SUBMITTED" && intent.provider_refund_id !== null && provider.getRefund) {
+        const remote = await provider.getRefund(intent.provider_refund_id, secrets);
+        if (
+          remote?.externalRefundId !== undefined &&
+          (remote.externalRefundId !== intent.provider_refund_id ||
+            remote.externalPaymentId !== payment.externalPaymentId ||
+            remote.amount !== amount || remote.currency !== intent.currency)
+        ) throw new PaymentError("PAYMENT_INBOUND_INVALID", "refund lookup does not match intent");
+        // Even an unavailable GET must not fall through to another refund POST.
+        return this.settleRefundFromProvider(
+          intentId,
+          intent.payment_id,
+          amount,
+          remote?.status ?? "PENDING",
+          intent.provider_refund_id,
+        );
       }
       // SUBMITTED survives a process crash. Without provider idempotency an
       // automatic replay could move money twice, so require reconciliation.
@@ -1307,6 +1477,27 @@ export function createPaymentService(deps: {
           return { status: "NEEDS_REVIEW" };
         }
       }
+      // An interrupted submission must use the exact original lines and key.
+      // A legacy partial without a proven allocation cannot be reconstructed.
+      let fiscalReceipt: ProviderCreateInput["receipt"];
+      if (intent.receipt_allocation != null || (provider.requiresPartialRefundReceipt && fiscalCheckout(payment) && amount < payment.amount)) {
+        try {
+          const original = await readReceipt(pool, secretBox?.(), payment);
+          if (!original || !provider.requiresPartialRefundReceipt || !provider.acceptsReceipt ||
+              amount >= payment.amount || intent.currency !== payment.currency ||
+              amount > round2(payment.amount - payment.refundedAmount))
+            throw new PaymentError("PAYMENT_REQUEST_INVALID", "receipt unavailable");
+          fiscalReceipt = refundReceipt(original, payment, amount, intent.receipt_allocation);
+        } catch (error) {
+          if (!(error instanceof PaymentError)) throw error;
+          const status = intent.status === "REQUESTED" ? "FAILED" : "NEEDS_REVIEW";
+          await pool.query(
+            `UPDATE payment_refund SET status=$2, last_error='RECEIPT_UNAVAILABLE', updated_at=$3
+             WHERE id=$1 AND status=$4 AND provider_refund_id IS NULL`,
+            [intentId, status, clock.now(), intent.status]);
+          return { status };
+        }
+      }
       // F1: for a SUBMITTED intent this is a CONFIRMATION, not a new attempt.
       // The provider deduplicates on the intent's stable key, so the same
       // operation is re-read; a separate counter keeps the stale-attempt
@@ -1315,7 +1506,7 @@ export function createPaymentService(deps: {
         intent.status === "SUBMITTED"
           ? await pool.query(
               `UPDATE payment_refund SET confirmations = confirmations + 1, updated_at = $2
-               WHERE id = $1 AND status = 'SUBMITTED' AND confirmations = $3 RETURNING id`,
+               WHERE id = $1 AND status = 'SUBMITTED' AND provider_refund_id IS NULL AND confirmations = $3 RETURNING id`,
               [intentId, clock.now(), intent.confirmations],
             )
           : await pool.query(
@@ -1359,12 +1550,16 @@ export function createPaymentService(deps: {
           intent.currency,
           secrets,
           intent.idempotency_key,
+          fiscalReceipt,
         );
         providerRefundId = result.providerRefundId;
         providerRefundStatus = result.status;
       } catch (error) {
-        const message = error instanceof Error ? error.message.slice(0, 200) : String(error);
-        const code = (error as { code?: string }).code ?? "";
+        const code = (error as { code?: string } | null)?.code ?? "";
+        const message = provider.requiresPartialRefundReceipt
+          ? (error instanceof PaymentError && error.message === "RECEIPT_REJECTED"
+            ? "RECEIPT_REJECTED" : "REFUND_PROVIDER_ERROR")
+          : error instanceof Error ? error.message.slice(0, 200) : String(error);
         // Definitive provider refusal (validation/state) vs transport unknown.
         const definitive = [
           "PAYMENT_REQUEST_INVALID",
@@ -1404,6 +1599,8 @@ export function createPaymentService(deps: {
           `UPDATE payment_refund SET last_error = $2, updated_at = $3 WHERE id = $1 AND status = 'SUBMITTED'`,
           [intentId, message, clock.now()],
         );
+        if (provider.requiresPartialRefundReceipt)
+          throw new PaymentError("PAYMENT_PROVIDER_UNAVAILABLE", "refund outcome unknown");
         throw error; // job retry machinery re-schedules with backoff
       }
       // Review Y2: a provider answer is not automatically a returned refund.
@@ -1573,6 +1770,7 @@ export function createPaymentService(deps: {
       if (row === undefined) {
         return { applied: false, status: "MISSING" };
       }
+      if (row.status === "PROCESSED") return { applied: false, status: "PROCESSED" };
       // Recovery verifies against the ORIGINAL transport material (headers +
       // exact request bytes). raw_payload jsonb re-orders keys, so signature
       // verification uses `transport.raw_body` verbatim; raw_payload stays
@@ -1612,7 +1810,8 @@ export function createPaymentService(deps: {
         parsed = provider.parseCallback({ headers: storedHeaders, rawBody });
       } catch {
         await pool.query(
-          `UPDATE integration_inbound_event SET status = 'FAILED', error_code = 'PAYMENT_INBOUND_INVALID', attempts = attempts + 1 WHERE id = $1`,
+          `UPDATE integration_inbound_event SET status = 'FAILED', error_code = 'PAYMENT_INBOUND_INVALID',
+             attempts = attempts + 1 WHERE id = $1 AND status <> 'PROCESSED'`,
           [eventId],
         );
         return { applied: false, status: "FAILED" };
@@ -1621,17 +1820,30 @@ export function createPaymentService(deps: {
         providerInstanceId: instance.id,
         parsed,
         inboundEventId: eventId,
+      }).catch(async (error: unknown) => {
+        if (parsed.externalRefundId !== undefined) {
+          await pool.query(
+            `UPDATE integration_inbound_event SET status = 'FAILED', error_code = 'PAYMENT_INBOUND_INVALID',
+               attempts = attempts + 1 WHERE id = $1 AND status <> 'PROCESSED'`,
+            [eventId],
+          );
+        }
+        throw error;
       });
+      // A refund already booked by the worker is a verified no-op, not a retry.
+      const refund = parsed.externalRefundId !== undefined;
+      const processed = applied.applied || (refund && !applied.deferred);
       await pool.query(
         `UPDATE integration_inbound_event
          SET status = CASE WHEN $2 THEN 'PROCESSED' ELSE status END,
-             error_code = NULL,
+             event_type = CASE WHEN $2 AND $3 THEN 'refund.succeeded' ELSE event_type END,
+             error_code = CASE WHEN $2 THEN NULL ELSE error_code END,
              attempts = attempts + 1,
              processed_at = CASE WHEN $2 THEN now() ELSE processed_at END
-         WHERE id = $1`,
-        [eventId, applied.applied],
+         WHERE id = $1 AND status <> 'PROCESSED'`,
+        [eventId, processed, refund],
       );
-      return { applied: applied.applied, status: applied.applied ? "PROCESSED" : row.status };
+      return { applied: applied.applied, status: processed ? "PROCESSED" : row.status };
     },
 
     /**
@@ -1693,7 +1905,8 @@ export function createPaymentService(deps: {
       // Capped exponential backoff: 1m, 2m, 4m, 8m, 16m, 32m… max 1h.
       const seconds = Math.min(60 * 2 ** Math.min(attempts, 6), 3600);
       await pool.query(
-        `UPDATE integration_inbound_event SET next_attempt_at = now() + ($2 || ' seconds')::interval WHERE id = $1`,
+        `UPDATE integration_inbound_event SET next_attempt_at = now() + ($2 || ' seconds')::interval
+         WHERE id = $1 AND status IN ('RECEIVED', 'FAILED')`,
         [eventId, seconds],
       );
     },
@@ -1736,13 +1949,13 @@ export function createPaymentService(deps: {
       }
       if (options?.external_id !== undefined) {
         params.push(options.external_id);
-        conditions.push(`external_id = $${params.length}`);
+        conditions.push(`external_payment_id = $${params.length}`);
       }
       if (options?.search !== undefined && options.search !== "") {
         params.push(`%${options.search}%`);
         const at = params.length;
         conditions.push(
-          `(external_id ILIKE $${at} OR idempotency_key ILIKE $${at} OR subject_id ILIKE $${at} OR id::text ILIKE $${at})`,
+          `(metadata->>'order_number' ILIKE $${at} OR external_payment_id ILIKE $${at} OR idempotency_key ILIKE $${at} OR subject_id ILIKE $${at} OR id::text ILIKE $${at})`,
         );
       }
       if (options?.created_from !== undefined) {

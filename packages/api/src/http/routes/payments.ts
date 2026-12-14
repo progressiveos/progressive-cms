@@ -4,6 +4,7 @@
 // authentication is the provider verifier and its idempotency is the
 // InboundEvent dedup + payment state machine.
 import { isStableId } from "@pcms/core";
+import type { ParsedCallback } from "@pcms/payments";
 import type { FastifyRequest } from "fastify";
 import type { ApplicationServices, OperationContext } from "../../context.js";
 import { ApiError } from "../../errors.js";
@@ -241,6 +242,10 @@ export function makePaymentsRoutes(): ApiRoute[] {
           properties: {
             amount: { type: "number", exclusiveMinimum: 0 },
             reason: { type: "string", maxLength: 300 },
+            expected_refunded_minor: { type: "integer", minimum: 0 },
+            line_amounts_minor: {
+              type: "array", minItems: 1, maxItems: 100, items: { type: "integer", minimum: 0 },
+            },
           },
         },
       },
@@ -255,6 +260,12 @@ export function makePaymentsRoutes(): ApiRoute[] {
             payment_id: params.paymentId,
             ...(body["amount"] === undefined ? {} : { amount: body["amount"] as number }),
             ...(body["reason"] === undefined ? {} : { reason: body["reason"] as string }),
+            ...(body["expected_refunded_minor"] === undefined ? {} : {
+              expected_refunded_minor: body["expected_refunded_minor"] as number,
+            }),
+            ...(body["line_amounts_minor"] === undefined ? {} : {
+              line_amounts_minor: body["line_amounts_minor"] as number[],
+            }),
           }),
         );
       },
@@ -624,21 +635,16 @@ export function makePaymentsRoutes(): ApiRoute[] {
             body: { received: true, duplicate: false, applied: false, event_id: outcome.record.id },
           };
         }
-        const parsed = outcome.normalized as {
-          providerEventId: string | null;
-          externalPaymentId: string | null;
-          idempotencyKey: string | null;
-          outcome: "PENDING" | "SUCCEEDED" | "FAILED";
-          providerStatus?: string;
-          amount?: number;
-        };
+        const parsed = outcome.normalized as ParsedCallback;
         try {
           const applied = await app.payments.service.processCallback({
             providerInstanceId: instance.id,
             parsed,
             inboundEventId: outcome.record.id,
           });
-          await app.integrations.inbound.markProcessed(outcome.record.id);
+          // A verified early refund remains RECEIVED until the executor binds
+          // its exact provider refund id. Recovery re-reads it without a POST.
+          if (!applied.deferred) await app.integrations.inbound.markProcessed(outcome.record.id);
           if (ack !== undefined) {
             return {
               status: 200,
@@ -652,6 +658,7 @@ export function makePaymentsRoutes(): ApiRoute[] {
               received: true,
               duplicate: false,
               applied: applied.applied,
+              ...(applied.deferred ? { deferred: true } : {}),
               event_id: outcome.record.id,
             },
           };

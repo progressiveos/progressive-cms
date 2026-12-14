@@ -11,6 +11,8 @@ Check the requested site rather than a fixed demo inventory. Record public route
 
 - If the target uses Progressive ID or requires an authenticator, have the editor use the sign-in method the operator configured. A first sign-in under a required MFA policy can open authenticator setup. Keep setup keys and confirmation codes with the editor. Continue API work with the issued service-account token.
 
+- For a site with checkout, determine which enabled checkout extension and provider connection the owner approved. Use the checkout URL returned by the live flow and treat the return page as a place to read payment status. Customer-facing pages must not expose receipt contacts or offer operator refund actions. Record only synthetic or redacted evidence and require separate authorization for a payment or refund.
+
 The following provider checks are optional and require the target to expose the relevant feature. The manifest's historical CMS minimum covers base site authoring, not every later optional UI. Do not treat an absent provider screen as a failed base workflow or invent an unsupported operation.
 
 Ownership in Webmaster/Search Console and a Metrica counter check differ. Ownership uses **Settings → Site ownership verification** at `/admin/#/settings?tab=verification`, also linked from Analytics: obtain real provider tag/file → enter and Save → return to provider and Verify. The provider confirms ownership; CMS serves the proof. DNS is an operator/provider action.

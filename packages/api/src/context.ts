@@ -2963,7 +2963,8 @@ export function createApplicationServices(input: ApplicationServicesInput): Appl
       },
       parse: (request) => {
         const parsed = provider.parseCallback(request);
-        return { eventType: `payment.${parsed.outcome.toLowerCase()}`, normalized: parsed };
+        const kind = parsed.externalRefundId === undefined ? "payment" : "refund";
+        return { eventType: `${kind}.${parsed.outcome.toLowerCase()}`, normalized: parsed };
       },
     });
   };

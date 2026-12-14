@@ -86,6 +86,8 @@ The complete fixed registry follows below. Enabled extensions can additionally c
 
 HTTP routes outside `/api/v1` are listed after the registry. They include health, signed preview, public files/site rendering, Admin assets and extension dispatch. They are not all REST JSON endpoints. Fastify also supplies HEAD handling for GET routes; this is not a separate application operation.
 
+For refund requests, read the current overview before submitting. The operation accepts the confirmed balance guard and a per-item fiscal allocation in minor units. A deferred callback has been received but has not advanced the refund. See [refund request examples](payments.md#rest-examples-and-earlier-payments) and [callback behavior](payments.md#callbacks-and-payment-state).
+
 <!-- interface-map:start -->
 ## Fixed REST registry: 337 operations
 
@@ -15156,6 +15158,19 @@ JSON body schema:
     "reason": {
       "type": "string",
       "maxLength": 300
+    },
+    "expected_refunded_minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "line_amounts_minor": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
     }
   }
 }
@@ -15173,7 +15188,13 @@ return handle(
   (a, c) => refundPayment(a, c, {
     payment_id: params.paymentId,
     ...body["amount"] === void 0 ? {} : { amount: body["amount"] },
-    ...body["reason"] === void 0 ? {} : { reason: body["reason"] }
+    ...body["reason"] === void 0 ? {} : { reason: body["reason"] },
+    ...body["expected_refunded_minor"] === void 0 ? {} : {
+      expected_refunded_minor: body["expected_refunded_minor"]
+    },
+    ...body["line_amounts_minor"] === void 0 ? {} : {
+      line_amounts_minor: body["line_amounts_minor"]
+    }
   })
 );
 ```
@@ -15293,6 +15314,7 @@ return {
     received: true,
     duplicate: false,
     applied: applied.applied,
+    ...applied.deferred ? { deferred: true } : {},
     event_id: outcome.record.id
   }
 };
@@ -15363,6 +15385,7 @@ return {
     received: true,
     duplicate: false,
     applied: applied.applied,
+    ...applied.deferred ? { deferred: true } : {},
     event_id: outcome.record.id
   }
 };

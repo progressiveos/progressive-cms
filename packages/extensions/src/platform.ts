@@ -14,7 +14,7 @@
 //   the R3 lifecycle revision, the no-private-imports scans and release
 //   review — NOT from the import ban (recorded honestly in the ADR).
 
-import type { DbClient } from "@pcms/core";
+import type { DbClient, PaymentReceipt } from "@pcms/core";
 
 /** Principal behind the current call. Public anonymous routes get kind
  * "anonymous" (or "guest" when the client presented a valid guest identity,
@@ -93,7 +93,12 @@ export type ExtensionPaymentSubjectResolver = (input: {
   readonly site: ExtensionSiteContext;
   readonly operation: "create" | "get";
   readonly tx: ExtensionDbReader;
-}) => Promise<{ readonly amountMinor: number; readonly currency: string } | null>;
+}) => Promise<{
+  readonly amountMinor: number;
+  readonly currency: string;
+  readonly orderNumber?: string;
+  readonly receipt?: PaymentReceipt;
+} | null>;
 
 export interface ExtensionPaymentsPort {
   create(input: {
@@ -101,6 +106,8 @@ export interface ExtensionPaymentsPort {
     readonly subjectId: string;
     readonly providerInstanceId: string;
     readonly idempotencyKey: string;
+    /** Site-rooted path built by the server-side handler. Core owns the origin. */
+    readonly returnPath?: string;
     readonly proof?: unknown;
   }): Promise<{
     readonly id: string;
@@ -112,6 +119,8 @@ export interface ExtensionPaymentsPort {
   get(input: {
     readonly paymentId: string;
     readonly proof?: unknown;
+    /** Request provider reconciliation after the subject owner grants access. */
+    readonly sync?: boolean;
   }): Promise<{
     readonly id: string;
     readonly status: string;

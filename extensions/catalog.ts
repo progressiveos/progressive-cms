@@ -121,7 +121,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { createYooKassaProvider: progressivePaymentsYookassa_createYooKassaProvider } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-payments-yookassa",
-      contentSha256: "3a64c35cd1858305d49c6aad2386a16bd9d068478cce9d596a8fd127bcc0de2f",
+      contentSha256: "38efcdd81a50befe7919deb29d2275cabdc22f66c7b8eb80723be940bb3e798d",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(

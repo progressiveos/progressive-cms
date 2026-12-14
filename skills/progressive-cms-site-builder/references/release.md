@@ -1,7 +1,7 @@
 # Release and compatibility
 
 <!-- cms-current:start -->
-Current Progressive CMS release: **RC41** (`1.0.0-rc.41`).
+Current Progressive CMS release: **RC42** (`1.0.0-rc.42`).
 <!-- cms-current:end -->
 
 This product release is associated with these instructions, not a value to impose on a server. Read `server.cms_version` and `server.release_id` from bootstrap. The minimum supported CMS/contracts are in [manifest.json](../manifest.json); they are compatibility boundaries, not the current release. The Skill's own version is independent.

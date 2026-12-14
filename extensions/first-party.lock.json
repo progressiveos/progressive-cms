@@ -94,11 +94,11 @@
     {
       "id": "progressive-payments.yookassa",
       "dir": "extensions/progressive-payments-yookassa",
-      "version": "1.0.9",
-      "content_sha256": "3a64c35cd1858305d49c6aad2386a16bd9d068478cce9d596a8fd127bcc0de2f",
+      "version": "1.0.12",
+      "content_sha256": "38efcdd81a50befe7919deb29d2275cabdc22f66c7b8eb80723be940bb3e798d",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-payments-yookassa-1.0.9.tar.gz",
-        "sha256": "2fc5b73538e97a1e846516fadd37a2916efd2f242dac7d7fd3deccfe3b474484"
+        "tarball": "../progressive-cms-extensions/dist/progressive-payments-yookassa-1.0.12.tar.gz",
+        "sha256": "560fc8c611f8da2162cbd278d23c28beb237d6167091123ed08e37e38e3b56e0"
       }
     },
     {

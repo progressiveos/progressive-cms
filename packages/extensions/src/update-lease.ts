@@ -49,13 +49,13 @@ export async function releaseUpdateLease(pool: DbPool, id: string): Promise<void
   );
 }
 
-/** A successful in-Web Core update still owns the host during its restart fuse. */
+/** A successful in-Web Core update still owns the host until the new Web boots. */
 export async function deferUpdateLeaseUntilWebBoot(
-  pool: DbPool,
+  db: Pick<DbPool, "query">,
   id: string,
   version: string,
 ): Promise<void> {
-  const result = await pool.query(
+  const result = await db.query(
     "UPDATE pcms_kernel_metadata SET value = (value::jsonb || jsonb_build_object('state', 'AWAITING_WEB_BOOT', 'target_version', $3::text))::text, updated_at = now() WHERE key = $1 AND value::jsonb->>'id' = $2 AND value::jsonb->>'product_id' = 'progressive.cms' AND value::jsonb->>'state' = 'RUNNING' RETURNING key",
     [KEY, id, version],
   );

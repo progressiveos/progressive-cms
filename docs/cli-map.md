@@ -186,7 +186,7 @@ The owner chooses whether to use these tools; ordinary CMS work does not require
 | `cms payments credentials status [--json] [--instance <id>]` | Inventory legacy payment credential references without printing values. | Local operator command. |
 | `cms payments credentials import [--json] [--instance <id>]` | Import resolvable legacy credentials into the encrypted per-connection store; idempotent. | Local operator command; see [upgrade recovery](operations.md#payment-provider-credentials-and-upgrade-recovery). |
 | `cms payments cancel <payment-id>` | Cancels an eligible payment; requires `payments.cancel`. | API financial mutation, no CLI confirmation gate. |
-| `cms payments refund <payment-id> [amount]` | Omitted amount means full refund. Supplied amount must be finite and positive; invalid/nonfinite/nonpositive values return typed PAYMENT_REQUEST_INVALID with zero HTTP requests. | API financial mutation, payments.refund, no CLI confirmation gate. |
+| `cms payments refund <payment-id> [amount]` | Omitted amount requests the entire remaining balance. Supplied amounts must be finite and positive. Use Admin or [REST](payments.md#rest-examples-and-earlier-payments) for a fiscal line allocation or a confirmed-balance guard. | API financial mutation, payments.refund, no CLI confirmation gate. |
 
 ## Extensions, Skills, registry and updates
 

@@ -10,6 +10,22 @@ import {
 import type { ApplicationServices } from "./context.js";
 import { ApiError } from "./errors.js";
 
+async function paymentReturnUrl(app: ApplicationServices, path: string): Promise<string> {
+  if (
+    typeof path !== "string" ||
+    path.length > 1024 ||
+    !/^\/(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/?$/.test(path)
+  )
+    throw new ApiError("PAYMENT_REQUEST_INVALID", "invalid payment return path", { status: 422 });
+  const origin = await app.primaryOrigin();
+  const url = origin && URL.parse(path, origin);
+  if (!url || url.protocol !== "https:" || url.origin !== origin)
+    throw new ApiError("PAYMENT_REQUEST_INVALID", "payment return requires a primary HTTPS domain", {
+      status: 422,
+    });
+  return url.href;
+}
+
 export function extensionPaymentsPort(
   app: ApplicationServices,
   extensionId: string,
@@ -63,6 +79,8 @@ export function extensionPaymentsPort(
         });
       const resolve = await resolver(input.subjectType);
       await app.payments.ensureComposed();
+      const returnUrl =
+        input.returnPath === undefined ? undefined : await paymentReturnUrl(app, input.returnPath);
       const key = createHash("sha256")
         .update(extensionId)
         .update("\0")
@@ -114,7 +132,15 @@ export function extensionPaymentsPort(
             transport: "api",
             metadata: { extension_id: extensionId, request_id: requestId },
           });
-          return { amount: snapshot.amountMinor / 100, currency: snapshot.currency };
+          return {
+            amount: snapshot.amountMinor / 100,
+            currency: snapshot.currency,
+            ...(input.subjectType === "order" && typeof snapshot.orderNumber === "string" &&
+              /^[a-zA-Z0-9_-]{1,80}$/.test(snapshot.orderNumber)
+              ? { orderNumber: snapshot.orderNumber } : {}),
+            ...(returnUrl === undefined ? {} : { returnUrl }),
+            ...(snapshot.receipt === undefined ? {} : { receipt: snapshot.receipt }),
+          };
         },
         { type: "extension", id: extensionId },
       );
@@ -149,6 +175,14 @@ export function extensionPaymentsPort(
             status: 403,
           });
       });
+      if (input.sync === true && payment.status === "PENDING") {
+        await app.payments.ensureComposed();
+        const synced = await app.payments.service.sync(payment.id, {
+          type: "extension",
+          id: extensionId,
+        });
+        return { id: synced.id, status: synced.status, paymentUrl: synced.paymentUrl };
+      }
       return { id: payment.id, status: payment.status, paymentUrl: payment.paymentUrl };
     },
   };

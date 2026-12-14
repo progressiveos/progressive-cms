@@ -1,3 +1,4 @@
+import type { PaymentReceipt } from "@pcms/core";
 import { PaymentError } from "./errors.js";
 
 // PaymentProvider contract + registry (PCMS-PAY-T002; Payments spec §31).
@@ -50,6 +51,9 @@ export interface ProviderCreateInput {
   readonly idempotencyKey: string;
   readonly metadata: Readonly<Record<string, unknown>>;
   readonly callbackUrl?: string;
+  /** Customer's browser return address, distinct from a notification endpoint. */
+  readonly returnUrl?: string;
+  readonly receipt?: PaymentReceipt;
 }
 
 export interface ProviderCreateResult {
@@ -72,6 +76,8 @@ export interface InboundRequestView {
 
 export interface ParsedCallback {
   readonly providerEventId: string | null;
+  /** A refund is a distinct object. Its amount is not the payment total. */
+  readonly externalRefundId?: string;
   /** Locate the payment by provider id and/or CMS idempotency key. */
   readonly externalPaymentId: string | null;
   readonly idempotencyKey: string | null;
@@ -83,6 +89,10 @@ export interface ParsedCallback {
 
 export interface PaymentProvider {
   readonly providerType: string;
+  /** Only providers that issue receipts receive the customer's fiscal details. */
+  readonly acceptsReceipt?: boolean;
+  /** Every refund smaller than the original charge needs its own fiscal lines. */
+  readonly requiresPartialRefundReceipt?: boolean;
   /** Secret requirement names (instance.secret_refs must cover these). */
   readonly secretRequirements: readonly string[];
   readonly configSchema: Record<string, unknown>;
@@ -138,6 +148,7 @@ export interface PaymentProvider {
   getPayment?(
     externalId: string,
     secrets: PaymentSecrets,
+    expected?: Pick<ProviderCreateInput, "paymentId" | "amount" | "currency">,
   ): Promise<{ status: NormalizedProviderOutcome; providerStatus?: string } | null>;
   cancelPayment?(externalId: string, secrets: PaymentSecrets): Promise<void>;
   refundPayment?(
@@ -151,6 +162,7 @@ export interface PaymentProvider {
      * it across retries; providers WITHOUT it (Tabby) are never auto-retried
      * after an unknown outcome. */
     idempotencyKey?: string,
+    receipt?: PaymentReceipt,
   ): Promise<ProviderRefundResult>;
   /**
    * Reads a refund the provider already created (by its id) — a state lookup,
@@ -160,7 +172,15 @@ export interface PaymentProvider {
   getRefund?(
     refundId: string,
     secrets: PaymentSecrets,
-  ): Promise<{ status: NormalizedProviderOutcome; providerStatus?: string } | null>;
+  ): Promise<{
+    status: NormalizedProviderOutcome;
+    providerStatus?: string;
+    /** Required for refund callbacks, optional for legacy status-only adapters. */
+    externalRefundId?: string;
+    externalPaymentId?: string;
+    amount?: number;
+    currency?: string;
+  } | null>;
   /** Throws PaymentError("PAYMENT_INBOUND_INVALID") on bad signatures.
    * MAY be async (e.g. PayPal verifies through its API); the inbound
    * registration awaits it before the callback is trusted. */

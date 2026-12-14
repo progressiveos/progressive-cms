@@ -14,6 +14,12 @@ Discover installed extension ids/versions and registered capabilities. Verify th
 
 The manifest is declarative; its named handlers resolve from trusted composition. Public Core does not promise a Shop domain simply because extensions can add views/fields/providers. Read [Payments](payments.md) for the separate adapter boundary.
 
+## Extension payment subjects
+
+An extension that owns checkout registers exactly one resolver for its subject type and declares `payments.create-on-behalf`. The deployment operator enables the extension and sets an explicit `PCMS_EXTENSION_PAYMENT_GRANTS` mapping from its ID to the authorized subject types. If ownership is ambiguous or the grant is missing, Core rejects the operation.
+
+The server-side resolver checks the caller, site, subject and proof for both create and read. It returns the amount in minor units and currency from trusted records and may return a safe order number and fiscal snapshot. The payment port accepts a server-generated `returnPath` and derives its own primary HTTPS origin. Bind the checkout to its payment ID and reuse the same idempotency key for the same attempt. Core rejects a conflicting replay or a second payment for a subject that already has an active or successful one. Use the returned checkout URL and read verified payment state after return. See [checkout configuration and fiscal data](payments.md#yookassa-and-checkout-extensions).
+
 ## Independently delivered packages
 
 Core can verify signed compiled extension packages independently of the Core release. The `pcms-extension-package/1` archive is bound to its extension id and signing key; inventory hashes, manifest and Core compatibility are checked before modules are imported. Configure `registry.independentExtensions.rootDir` and `trustFile` with protected operator-owned paths and trusted Ed25519 public keys. A package must still satisfy Extension Contract 2.0 and be explicitly enabled. A public Core download does not imply a public compiled extension package or catalogue card is available.

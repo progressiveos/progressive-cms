@@ -11,9 +11,8 @@
 //   ReleaseDeploymentPort  starts the privileged install oneshot (verifies
 //                       sha256 + embedded manifest match, stages an immutable
 //                       release, flips `current`) and validates the result
-//   ServiceRestartPort  restarts the two units (no health gate here: the
-//                       running web process cannot verify its own successor —
-//                       the update controller's doctor() gates /health/ready)
+//   ServiceRestartPort  restarts Worker and schedules Web after postflight
+//                       and the history/lease commit
 //   PostflightDoctor    migrations-current + worker heartbeat freshness
 //   MigrationApplier    runs the NEW release's SQL migrations through the
 //                       core migrator (advisory-locked, ledger-backed)
@@ -76,6 +75,7 @@ export interface UpdateAdapterOptions {
   /** Structured log sink for the import (names/counts only, never values). */
   readonly logger?: {
     info(event: string, fields?: Readonly<Record<string, unknown>>): void;
+    warn?(event: string, fields?: Readonly<Record<string, unknown>>): void;
   };
 }
 
@@ -386,14 +386,7 @@ export function createProductionUpdatePorts(
     },
 
     serviceRestart: {
-      webRestartDeferred: true,
       async restart() {
-        // The orchestrator runs INSIDE the web process, so restarting that
-        // very unit synchronously would kill the caller mid-record. The
-        // worker restarts synchronously; the web restart is scheduled
-        // detached (polkit authorizes the service user) with a short fuse —
-        // the orchestrator finishes validation + history record and restores
-        // maintenance before the fuse fires, then systemd takes over.
         const previous = await options.pool.query<{ boot_id: string }>(
           "SELECT boot_id FROM pcms_worker_heartbeat WHERE id = 1",
         );
@@ -403,16 +396,17 @@ export function createProductionUpdatePorts(
         };
         await run("systemctl", ["restart", "progressive-cms-worker.service"]);
         await run("systemctl", ["is-active", "--quiet", "progressive-cms-worker.service"]);
-        const { spawn } = await import("node:child_process");
-        // 8s fuse: the orchestrator records history + restores maintenance
-        // and the HTTP response returns well within this window; then
-        // systemd restarts the web unit into the new release.
-        spawn("sh", ["-c", "sleep 8; systemctl restart progressive-cms-web.service"], {
-          detached: true,
-          stdio: "ignore",
-        }).unref();
-        // One pending Web restart only: a second bridge trigger could interrupt
-        // a new update after the first boot already confirmed its lease.
+      },
+      scheduleWebRestart() {
+        // Give the HTTP response time to finish after the update is committed.
+        setTimeout(() => {
+          void run("systemctl", ["--no-block", "restart", "progressive-cms-web.service"]).catch(
+            (error: unknown) =>
+              options.logger?.warn?.("update.web_restart_failed", {
+                error: error instanceof Error ? error.message : String(error),
+              }),
+          );
+        }, 8_000).unref();
       },
     },
 
@@ -476,8 +470,7 @@ export function createProductionUpdatePorts(
         } catch {
           issues.push(issue("HEARTBEAT_UNAVAILABLE", "heartbeat unreadable"));
         }
-        // Note: the running web process cannot verify ITS OWN successor —
-        // the detached restart lands right after this record is written.
+        // The next Web process confirms the committed handoff at startup.
         // New-release health is the operator's post-apply check (UPDATE.md).
         return issues.length === 0
           ? { ok: true }

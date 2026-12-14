@@ -604,7 +604,13 @@ export async function cancelPayment(
 export async function refundPayment(
   app: ApplicationServices,
   ctx: OperationContext,
-  input: { readonly payment_id: string; readonly amount?: number; readonly reason?: string },
+  input: {
+    readonly payment_id: string;
+    readonly amount?: number;
+    readonly reason?: string;
+    readonly expected_refunded_minor?: number;
+    readonly line_amounts_minor?: readonly number[];
+  },
 ) {
   await app.payments.ensureComposed();
   requirePermission(app, ctx, "payments.refund");
@@ -616,6 +622,8 @@ export async function refundPayment(
     {
       ...(input.amount === undefined ? {} : { amount: input.amount }),
       ...(input.reason === undefined ? {} : { reason: input.reason }),
+      ...(input.expected_refunded_minor === undefined ? {} : { expected_refunded_minor: input.expected_refunded_minor }),
+      ...(input.line_amounts_minor === undefined ? {} : { line_amounts_minor: input.line_amounts_minor }),
     },
     { type: ctx.actor.type, id: ctx.actor.id },
   );
@@ -650,8 +658,9 @@ export async function listPaymentRefunds(
   input: { readonly payment_id: string },
 ) {
   requirePermission(app, ctx, "payments.read");
-  const items = await app.payments.service.listRefundIntents(input.payment_id);
-  return { items };
+  await app.payments.ensureComposed();
+  const { payment, ...overview } = await app.payments.service.refundOverview(input.payment_id);
+  return { ...overview, payment: paymentView(payment) };
 }
 
 export async function listPaymentEvents(

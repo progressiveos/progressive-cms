@@ -1,3 +1,4 @@
+export type { PaymentReceipt } from "./payment-receipt.js";
 export { parseExtensionPaymentGrants } from "./config/extension-payment-grants.js";
 // CMS Core owns identity, lifecycle, transactions, invariants, versioning,
 // authorization, publication state, audit and extension boundaries

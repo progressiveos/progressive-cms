@@ -428,6 +428,8 @@ export async function buildWebRuntime(options: {
           logger: {
             info: (event: string, fields?: Readonly<Record<string, unknown>>) =>
               logger.info(event, fields),
+            warn: (event: string, fields?: Readonly<Record<string, unknown>>) =>
+              logger.warn(event, fields),
           },
         });
   if (config.themes?.renderDir)

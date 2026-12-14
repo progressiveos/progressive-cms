@@ -68,8 +68,9 @@ export interface ReleaseDeploymentPort {
 }
 
 export interface ServiceRestartPort {
-  readonly webRestartDeferred?: boolean;
   restart(plan: UpdatePreflight): Promise<void>;
+  /** In-Web deployments schedule their own restart only after committing the successful update. */
+  scheduleWebRestart?(): void;
 }
 
 export interface PostflightDoctor {
@@ -404,14 +405,8 @@ export function createUpdateOrchestrator(input: {
             "postflight doctor reported the updated installation as unhealthy",
           );
         }
-        if (
-          preflight.product === undefined &&
-          ports.serviceRestart?.webRestartDeferred &&
-          activeLeaseId
-        )
-          await deferUpdateLeaseUntilWebBoot(pool, activeLeaseId, target.version);
-        transition("SUCCEEDED");
         await ports.maintenance?.exit(preflight);
+        transition("SUCCEEDED");
       } catch (error) {
         // Keep maintenance enabled after any mid-flight failure; an operator
         // must verify recovery before reopening the site.
@@ -429,20 +424,35 @@ export function createUpdateOrchestrator(input: {
         phase_order: history,
         final_phase: phase,
       };
-      await pool.query(
-        `UPDATE ${UPDATE_HISTORY_TABLE}
-         SET status = $2, completed_at = $3, validation_summary = $4::jsonb,
-             core_migrations = $5::jsonb, extension_migrations = $6::jsonb
-         WHERE id = $1`,
-        [
-          record.id,
-          record.status,
-          record.completedAt,
-          JSON.stringify(record.validationSummary),
-          JSON.stringify(record.coreMigrations),
-          JSON.stringify(record.extensionMigrations),
-        ],
-      );
+      const persistSuccess = async (db: Pick<DbPool, "query">) => {
+        const result = await db.query(
+          `UPDATE ${UPDATE_HISTORY_TABLE}
+           SET status = $2, completed_at = $3, validation_summary = $4::jsonb,
+               core_migrations = $5::jsonb, extension_migrations = $6::jsonb
+           WHERE id = $1 AND status = 'RUNNING'`,
+          [
+            record.id,
+            record.status,
+            record.completedAt,
+            JSON.stringify(record.validationSummary),
+            JSON.stringify(record.coreMigrations),
+            JSON.stringify(record.extensionMigrations),
+          ],
+        );
+        if (result.rowCount !== 1)
+          throw new ExtensionError("UPDATE_POSTFLIGHT_FAILED", "update history is no longer running");
+      };
+      const leaseId = activeLeaseId;
+      const restart = ports.serviceRestart;
+      if (preflight.product === undefined && restart?.scheduleWebRestart && leaseId !== undefined) {
+        await pool.withTransaction(async (tx) => {
+          await persistSuccess(tx);
+          await deferUpdateLeaseUntilWebBoot(tx, leaseId, target.version);
+        });
+        restart.scheduleWebRestart();
+      } else {
+        await persistSuccess(pool);
+      }
       return record;
     },
 

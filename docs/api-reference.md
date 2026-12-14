@@ -215,7 +215,7 @@ The [complete REST map](rest-api-map.md) explains all operations, reproduces com
 | POST | `/payments/{paymentId}/cancel` | `cancel_payment` | `payments.cancel` |
 | GET | `/payments/{paymentId}/events` | `list_payment_events` | `payments.events.read` |
 | POST | `/payments/{paymentId}/refund` | `refund_payment` | `payments.refund` |
-| GET | `/payments/{paymentId}/refunds` | `list_payment_refund_intents` | `payments.read` |
+| GET | `/payments/{paymentId}/refunds` | `list_payment_refund_intents` | `payments.read` (current payment, intents and available fiscal lines) |
 | POST | `/plans` | `create_publication_plan` | `publication.plan` |
 | POST | `/plans/{planId}/items/{itemId}/cancel` | `cancel_publication_item` | `publication.schedule` |
 | POST | `/plans/{planId}/items/{itemId}/publish-now` | `publish_now` | `publication.publish` |

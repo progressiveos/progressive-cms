@@ -18,6 +18,8 @@ When you enable Progressive ID, use a dedicated confidential CMS client and keep
 
 Validate every untrusted payload, media upload and provider callback. Do not bypass validation/seal gates, disable protections to fix a theme, or mutate database records directly. Treat signed previews as sensitive links. See [Configuration](configuration.md) and [Agents](agents.md).
 
+Payment fiscal snapshots may contain a receipt contact. Keep them and the runtime-secrets encryption key protected with the deployment's recovery material. Use only the necessary contact and fiscal data in the server-side checkout resolver. Keep contact, card data and raw provider payloads out of refund reasons, logs and public output. Scope payment, event and refund access separately. [Payment data and historical refunds](payments.md#fiscal-snapshot-for-a-new-payment)
+
 Optional [addressed personal-data tools](personal-data-tools.md) use privacy.manage, authenticated actor/site context and POST session CSRF. Previews and receipts can disclose sensitive record/delivery IDs; restrict them. Native Forms remains instance-scoped; these tools do not add per-record multi-site tenancy.
 
 [Technical personal-data readiness Skill](skills/progressive-cms-152fz/SKILL.md) provides a focused agent workflow and acceptance evidence.

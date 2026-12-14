@@ -29837,6 +29837,19 @@
                     "exclusiveMinimum": 0,
                     "type": "number"
                   },
+                  "expected_refunded_minor": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "line_amounts_minor": {
+                    "items": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array"
+                  },
                   "reason": {
                     "maxLength": 300,
                     "type": "string"
