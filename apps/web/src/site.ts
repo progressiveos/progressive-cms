@@ -109,6 +109,7 @@ import {
   type AnalyticsPageSurface,
   analyticsPageInjection,
   applySystemSlots,
+  extensionViewDocument,
 } from "./system-slots.js";
 import { pinThemeAssetUrls } from "./theme-asset-urls.js";
 import { loadThemePlacements } from "./theme-placements.js";
@@ -3429,22 +3430,19 @@ export async function registerSiteRoute(
           )
         : `<!doctype html><html><head>${headHtmlScope(headView).html}</head>` +
           `<body><main id="main">${contentHtml}</main></body></html>`;
-    const injection = analyticsPageInjection(application, {
+    const page = extensionViewDocument(application, html, {
       pageId: viewKey,
-      pageType: "extension_view",
       locale: viewLocale,
+      publicRead: result.view.publicRead,
+      robots: headView.robots,
+      url: request.url,
+      csp: stack.manifest.assets?.csp,
+      styleHash: stack.tokensStyleHash(),
+      mode: options.publicCspMode,
     });
-    const pageHtml = applySystemSlots(html, injection);
     void reply.header("content-type", "text/html; charset=utf-8");
     void reply.header("cache-control", "no-cache");
-    for (const [header, value] of Object.entries(
-      publicSecurityHeaders(
-        stack.manifest.assets?.csp,
-        [stack.tokensStyleHash()],
-        undefined,
-        options.publicCspMode,
-      ),
-    )) {
+    for (const [header, value] of Object.entries(page.headers)) {
       void reply.header(header, value);
     }
     if (markdownSettings.globalEnabled && markdownAvailable) {
@@ -3455,7 +3453,7 @@ export async function registerSiteRoute(
         `<${markdownPathForHtml(result.view.canonicalPath)}${query}>; rel="alternate"; type="text/markdown"`,
       );
     }
-    return reply.status(200).send(pageHtml);
+    return reply.status(200).send(page.html);
   }
 
   async function tryExtensionDispatch(

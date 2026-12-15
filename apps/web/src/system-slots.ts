@@ -6,7 +6,8 @@
 import type { SystemDocumentInjection } from "@pcms/analytics";
 import type { ApplicationServices } from "@pcms/api";
 import { analyticsInjectionFor } from "@pcms/api";
-import { injectAfterOpeningTag } from "@pcms/core";
+import { injectAfterOpeningTag, type PublicCspMode } from "@pcms/core";
+import { publicSecurityHeaders, type ThemeCspDeclaration } from "./public-headers.js";
 
 export interface AnalyticsPageSurface {
   readonly pageId: string;
@@ -41,4 +42,44 @@ export function applySystemSlots(html: string, injection: SystemDocumentInjectio
   let out = injectAfterOpeningTag(html, "head", injection.headEarlyHtml);
   out = injectAfterOpeningTag(out, "body", injection.bodyStartHtml);
   return out;
+}
+
+// Public dispatch also serves guest-specific documents (orders, carts, accounts).
+// Require explicit indexing and exclude URLs that could carry access credentials.
+// Never pass the request URL or the view model to the analytics planner.
+export function extensionViewDocument(
+  application: ApplicationServices,
+  html: string,
+  view: {
+    pageId: string;
+    locale: string;
+    publicRead: boolean;
+    robots: string | null;
+    url: string;
+    csp: ThemeCspDeclaration | undefined;
+    styleHash: string;
+    mode: PublicCspMode | undefined;
+  },
+) {
+  const robots = typeof view.robots === "string" ? view.robots.toLowerCase().split(/[\s,]+/) : [];
+  const params = new URL(view.url, "http://local").searchParams;
+  const eligible =
+    view.publicRead &&
+    robots.includes("index") &&
+    !robots.includes("noindex") &&
+    !robots.includes("none") &&
+    [...params.keys()].every((key) =>
+      /^(?:utm_(?:source|medium|campaign|term|content)|yclid|gclid)$/i.test(key),
+    );
+  const injection = eligible
+    ? analyticsPageInjection(application, {
+        pageId: view.pageId,
+        pageType: "extension_view",
+        locale: view.locale,
+      })
+    : null;
+  return {
+    html: applySystemSlots(html, injection),
+    headers: publicSecurityHeaders(view.csp, [view.styleHash], injection ?? undefined, view.mode),
+  };
 }

@@ -1,5 +1,7 @@
 # Skill: progressive-cms-web-research
 
+SPDX-License-Identifier: AGPL-3.0-only
+
 **Version:** 1.0.0 (PCMS-WEB-RESEARCH)
 **Purpose:** teach a clean LLM/harness — one with **no native web search and
 no browser** — how to discover, select and retrieve public Web sources
@@ -116,3 +118,5 @@ failed policy checks "to see what happens".
 - Search result fields are bounded (title 512, snippet 1024) — 20 results ≈
   a few KB; prefer reading snippets well over fetching pages blindly.
 - Never paste whole fetched files back into chat; quote what you use.
+
+Preserve the source offer at `/.well-known/pcms-source` when changing the site. For modified network versions offer the actual corresponding source to all remote users, including changes and build instructions. Keep private data and credentials out of the archive.

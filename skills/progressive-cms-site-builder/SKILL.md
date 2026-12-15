@@ -1,5 +1,6 @@
 ---
 name: progressive-cms-site-builder
+license: AGPL-3.0-only
 description: Build or redesign an editable website on Progressive CMS from a brief, including content types, Liquid theme, navigation, forms, media, SEO and publishing. Use for creating a CMS-managed company site or landing pages through public CMS CLI, REST or discovered MCP tools.
 metadata:
   author: Progressive CMS
@@ -7,6 +8,8 @@ metadata:
 ---
 
 # Progressive CMS Site Builder
+
+Preserve access to the deployed source offer when changing a frontend. For modified CMS code, check that users can find and download the actual source through `/.well-known/pcms-source` or an equivalent visible offer. Keep personal data and credentials out of source archives. Retain license notices when reusing the supplied starter.
 
 Turn the user's brief into a working, editable site. Start here; no architecture study or full documentation read is needed. All required references and starter assets are inside this folder.
 

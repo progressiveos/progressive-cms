@@ -2,6 +2,34 @@
 
 Contract owner: Core operations and deployment scripts.
 
+## Source offer
+
+For a modified build, publish its [Corresponding Source](licensing.md#offering-the-right-source) on a free HTTPS download server reachable by all network users of the program. Set `PCMS_SOURCE_OFFER_FILE` in the Web environment to an absolute path to an operator-controlled JSON file outside the web root. The file is separate from the application configuration. Replace all placeholders before use.
+
+```json
+{
+  "core": {
+    "releaseId": "<running release ID>",
+    "commit": "<running Core commit>",
+    "url": "https://sources.example.org/builds/core.zip"
+  },
+  "extensions": [
+    {
+      "id": "progressive.shop",
+      "version": "<installed version>",
+      "digest": "<verified package digest>",
+      "commit": "<descriptor.source.commit>",
+      "content_sha256": "<descriptor.source.content_sha256>",
+      "url": "https://sources.example.org/builds/shop.zip"
+    }
+  ]
+}
+```
+
+Use the running release manifest for Core. For an independent extension, match the active signed package digest to the installed version and read the source fields from its verified descriptor. A ZIP checksum and a package digest identify different things. Use an empty `extensions` array when no independent components are offered separately. A joint archive can supply both components if the contents match both identities. Keep download locations immutable and free of tokens.
+
+Restart Web after changing the file. Open `GET /.well-known/pcms-source` as an ordinary user, check the release identity and download the offered source. Verify discovery on public pages and in Admin, and inspect the HTTP `Link` header for API and MCP responses. If a proxy or custom client hides the offer, expose it to the affected users. Verify access and archive contents again after upgrades and rollbacks. The Registry is not required.
+
 ## Payment provider credentials and upgrade recovery
 
 For each connection, use **Payments → Providers** to save provider settings and credentials, run the local readiness check, register the displayed callback URL in the provider cabinet, and then enable it. The check does not contact the provider. Keep each merchant and environment in its own connection. Connections with payment history cannot be redirected to a different endpoint or merchant identity.

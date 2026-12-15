@@ -22,6 +22,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 /** Exact health endpoints (Operations spec §26) — never gated. */
 const MAINTENANCE_EXEMPT_PATHS = new Set([
+  "/.well-known/pcms-source",
   "/health/live",
   "/health/ready",
   "/admin", // SPA shell + /admin redirect (registerAdminStatic)

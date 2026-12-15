@@ -2,6 +2,8 @@
 
 Contract owner: Core config and Site Identity.
 
+For modified builds, see [source offer](operations.md#source-offer). `PCMS_SOURCE_OFFER_FILE` is a Web process environment variable. Keep the operator file outside the web root and separate from the CMS configuration JSON.
+
 Configuration precedence is explicit `--config`, then `PCMS_CONFIG_FILE`, then `./config/pcms.json`. The standard installation stores configuration at `/etc/progressive-cms/pcms.json`. The config schema rejects unknown properties. Explicitly configure `nodeEnv` and `db.sslMode`; do not depend on an implicit security default.
 
 Configuration stores named secret references; values belong in the secret store. Restrict secret files and keep values out of Git, command arguments, content and themes. Trust only the reverse proxies that actually connect to Web through `http.trustedProxies`.

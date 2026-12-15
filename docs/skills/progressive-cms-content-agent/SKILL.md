@@ -1,5 +1,7 @@
 # progressive-cms-content-agent
 
+This Skill is licensed under [AGPL-3.0-only](../../licensing.md). Preserve existing links to source offers during content and navigation edits.
+
 Version: 1.5.3. First-party content workflow adapted from upstream 1.5.0; see its manifest for compatibility.
 
 Create, revise and publish structured content through scoped public interfaces.

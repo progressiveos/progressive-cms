@@ -39,6 +39,7 @@ export interface DeployedExtensionArtifact {
   readonly contentSha256: string | undefined;
   readonly independentPackage?: {
     readonly digest: string;
+    readonly source?: { readonly commit: string; readonly content_sha256: string };
     readonly adminModule: string | undefined;
   };
 }
@@ -91,6 +92,7 @@ export function defineExtensionArtifact(input: {
   readonly contentSha256?: string | undefined;
   readonly independentPackage?: {
     readonly digest: string;
+    readonly source?: { readonly commit: string; readonly content_sha256: string };
     readonly adminModule: string | undefined;
   };
 }): DeployedExtensionArtifact {

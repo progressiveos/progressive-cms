@@ -154,6 +154,7 @@ export interface ReleaseBuildMetadata {
   readonly version: string;
   readonly gitCommit: string;
   readonly gitDirty: boolean;
+  readonly sourceUrl?: string;
   readonly builtAtUtc: string;
   readonly nodeVersion: string;
   readonly entrypoints: { readonly web: string; readonly worker: string; readonly cli: string };

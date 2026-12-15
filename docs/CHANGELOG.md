@@ -1,5 +1,9 @@
 # Changelog and release notes
 
+## License transition
+
+The [release history](compatibility.md#historical-introductions-and-source-provenance) marks the change from Apache 2.0 to `AGPL-3.0-only`. Commercial use and self-hosting remain available. Operators of modified versions can [configure access to matching source](operations.md#source-offer) without a Registry connection. Read the [announcement in English and Russian](licensing.md).
+
 ## Progressive CMS 1.0 Public Beta
 
 **Status:** prerelease, not stable 1.0.0. The current technical version is listed in the [documentation index](index.md) and release metadata.

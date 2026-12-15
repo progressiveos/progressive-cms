@@ -15,5 +15,5 @@
   "devDependencies": {
     "@types/mdast": "4.0.4"
   },
-  "license": "Apache-2.0"
+  "license": "AGPL-3.0-only"
 }

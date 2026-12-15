@@ -1,5 +1,7 @@
 # Skill: progressive-cms-theme-developer
 
+SPDX-License-Identifier: AGPL-3.0-only
+
 **Version:** 1.3.1 (paired Markdown guidance)
 **Purpose:** adapt a design (static HTML/CSS, Astro/Tailwind site, Figma
 export, legacy template) into a **human-maintainable Progressive CMS Theme**
@@ -188,3 +190,5 @@ substantive Markdown with HTTP 200 with expected fields, blocks, media and usefu
 unsupported projection returns HTTP 406; fix the content/template rather than hiding
 that failure. Validate locale and selected theme revision, settings and robots
 when a document is excluded.
+
+Preserve the source offer at `/.well-known/pcms-source` when changing the site. For modified network versions offer the actual corresponding source to all remote users, including changes and build instructions. Keep private data and credentials out of the archive.

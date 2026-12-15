@@ -121,7 +121,7 @@ Inspect the installed instance's discovery and OpenAPI when using optional exten
 
 Progressive CMS is a TypeScript modular monolith with a Web application, Admin UI, background Worker, CLI, and PostgreSQL. Themes control presentation through Liquid; content remains in versioned CMS documents. A CMS installation does not require a particular AI provider.
 
-Core includes the [public Extension SDK](packages/extensions/src/sdk.ts). The [official Extensions source](https://github.com/progressiveos/progressive-cms-extensions) is a separate repository; source builds verify pinned package versions and digests. Independent extensions may use their own licenses, including commercial licenses. Trusted server extensions execute with application privileges: install only code you trust.
+Core includes the [public Extension SDK](packages/extensions/src/sdk.ts). The [official Extensions source](https://github.com/progressiveos/progressive-cms-extensions) is a separate repository; source builds verify pinned package versions and digests. For third-party extensions, assess linking, data sharing, independence and distribution before choosing compatible terms. See [licensing](docs/licensing.md). Trusted server extensions execute with application privileges: install only code you trust.
 
 See [BUILDING.md](BUILDING.md), the [extension development guide](docs/extensions.md), and the [documentation index](docs/index.md). English is the primary documentation language; [Russian documentation](docs/ru/index.md) is a partial translation.
 
@@ -139,12 +139,16 @@ The official Registry provides the same release artifact for native update workf
 
 Report reproducible problems through [GitHub Issues](https://github.com/progressiveos/progressive-cms/issues). Include the installed version, expected and actual behavior, and minimal reproduction steps. Remove credentials and personal data from logs and exports. Do not disclose exploitable security issues in public issues.
 
-Pull requests are welcome for review under Apache-2.0 with a DCO 1.1 sign-off; no CLA is required. Contributions are reviewed for correctness, product scope, and maintenance cost. Progressive OS maintains the product direction and official release process.
+Pull requests are welcome for review under AGPL-3.0-only with a DCO 1.1 sign-off; no CLA is required. Contributions are reviewed for correctness, product scope, and maintenance cost. Progressive OS maintains the product direction and official release process.
 
 ## License and attribution
 
-Progressive CMS is an original product of Progressive OS, licensed under [Apache License 2.0](LICENSE). Commercial use and modification are permitted, with no per-site CMS license fee or required promotional credit on your website.
+Progressive CMS is an original product of Progressive OS, licensed from 1.0.0-rc.43 under the [GNU Affero General Public License, version 3 only](LICENSE) (AGPL-3.0-only). Earlier Apache-2.0 releases retain their original terms. Modified network versions must prominently offer all remote users free access to the corresponding source. See [source access](docs/operations.md) and [license boundaries](docs/licensing.md). Commercial use and modification are permitted, with no per-site CMS license fee or required promotional credit on your website.
 
 See [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md), and the [trademark policy](TRADEMARKS.md). Dependencies and bundled third-party assets retain their own licenses.
 
 [Progressive CMS](https://p-cms.com) · [Русский сайт](https://p-cms.ru)
+
+### Distributing a network build
+
+Build from a clean commit. Offer the matching complete source for your deployed version, including build scripts and corresponding extension sources. For a fixed distribution, pass `--source-url` to the release builder with an immutable public HTTPS archive path containing the full Core commit. The builder records that URL without contacting it. For an operator mirror or separately deployed packages, follow the [operator instructions](docs/operations.md#source-offer). Check the actual download anonymously after deployment. An upstream branch does not represent local changes.

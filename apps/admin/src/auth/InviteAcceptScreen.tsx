@@ -92,6 +92,10 @@ export function InviteAcceptScreen(props: { readonly authenticated?: boolean }) 
         <a href={t("copyright_url")} target="_blank" rel="noreferrer">
           {t("copyright_label")}
         </a>
+        {" · "}
+        <a href="/.well-known/pcms-source" target="_blank" rel="noreferrer">
+          {t("source_code")}
+        </a>
       </p>
     </main>
   );

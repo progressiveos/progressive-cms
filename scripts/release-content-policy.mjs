@@ -2,15 +2,19 @@ import { spawnSync } from "node:child_process";
 
 export const PUBLIC_LICENSE_FILES = Object.freeze([
   "LICENSE",
+  "LICENSE-Apache-2.0.txt",
   "NOTICE",
   "TRADEMARKS.md",
   "THIRD_PARTY_NOTICES.md",
+  "THIRD_PARTY_CANVAS_INVARIANT.txt",
+  "THIRD_PARTY_CANVAS_INVARIANT.json",
   "THIRD_PARTY_NATIVE_NOTICES.txt",
   "THIRD_PARTY_NATIVE_SOURCES.json",
 ]);
 
 const ROOT_FILES = new Set([
   ...PUBLIC_LICENSE_FILES,
+  "SBOM.cdx.json",
   "build-metadata.json",
   "package-lock.json",
   "package.json",

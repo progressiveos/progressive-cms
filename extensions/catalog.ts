@@ -49,7 +49,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { createGenerationProvider: progressiveMediaOpenrouter_createGenerationProvider } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-media-openrouter",
-      contentSha256: "1ce7daeaa373aff4954963ed8ea4e5e7cee7d897f531041216a0a223be7187f8",
+      contentSha256: "aa59ad69437cfb86da6812dade39e4c990cf456cd75f527c9a0315bd16afdfbd",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(
@@ -57,7 +57,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { createStockProvider: progressiveMediaPexels_createStockProvider } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-media-pexels",
-      contentSha256: "f0a33b8f9efdf67bfbee0b71fe554e20701f92c1fefd3d24209efa641ed15bb7",
+      contentSha256: "6efbcdb28c9dd234ee172b1b5a3a67fe8f8b6b5bff0256ea6b38b765fa8824f8",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(
@@ -65,7 +65,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { createGenerationProvider: progressiveMediaRunware_createGenerationProvider } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-media-runware",
-      contentSha256: "4d11782042a987356314c5db8e09c48281783f7edc30c6a7702b7b7f5dfc8e6a",
+      contentSha256: "c27b9e799bfb84a0ca90329ac561ed9a1f169ffb71d7f839ef2fb98e67b763e2",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(
@@ -73,7 +73,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { createStockProvider: progressiveMediaUnsplash_createStockProvider } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-media-unsplash",
-      contentSha256: "5bd0222fd087669a804137546db3feaa96d2f072533609a8f95f22d74ee75a01",
+      contentSha256: "6b5464dd3c92fff418a64a2e0d735fbc11762528a3f1b3a0072f8d992c6dd648",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(
@@ -81,7 +81,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { createAlipayProvider: progressivePaymentsAlipay_createAlipayProvider } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-payments-alipay",
-      contentSha256: "1e17bd895cd89f38b955113d1627a8393a8c0fa04c813e03776b6b21676bf0fa",
+      contentSha256: "4e782c1128e0804a4f918aa2349d50bd2267b969e8a85cbeecd85abac7c622ed",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(
@@ -89,7 +89,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { createPayPalProvider: progressivePaymentsPaypal_createPayPalProvider } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-payments-paypal",
-      contentSha256: "95c013251854eb67c58814cf4992fac69d138cc2c6466eb1b0fb04ba96bb3f4a",
+      contentSha256: "5293dfe819e20e118387cdcf97077e941b208cd50cc6bf96db187d9c8ea0a881",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(
@@ -97,7 +97,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { createStripeProvider: progressivePaymentsStripe_createStripeProvider } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-payments-stripe",
-      contentSha256: "068a5395bc9aa879ec425872811acd94be6afeba469d8f420c4fc3795802bd2a",
+      contentSha256: "5b7633267258f74dbd43f3bc5779e900cfe13bd22de15630e8cba75e0060163e",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(
@@ -105,7 +105,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { createTabbyProvider: progressivePaymentsTabby_createTabbyProvider } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-payments-tabby",
-      contentSha256: "1a91eeae6248d03da0a1645b08845423fc81f3d0f98a8b4e586ae850ea71d7ed",
+      contentSha256: "4357e5443367b3521905d01ec26fe9ec0de46b807042b0fb98107a2ed00eee8a",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(
@@ -113,7 +113,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { createTBankProvider: progressivePaymentsTbank_createTBankProvider } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-payments-tbank",
-      contentSha256: "430da1d53326a9ae4e3fedfd5e4103ced03a63967362e138c74e57ad3879d599",
+      contentSha256: "ffd4dc7b80f85e92f18e788f782bbdd578aa2946ab401ddef8142e7a5bfebff3",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(
@@ -121,7 +121,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { createYooKassaProvider: progressivePaymentsYookassa_createYooKassaProvider } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-payments-yookassa",
-      contentSha256: "38efcdd81a50befe7919deb29d2275cabdc22f66c7b8eb80723be940bb3e798d",
+      contentSha256: "258d32ac6e8fb34a2283c63066784b1e99170af01f2d9c53b7c7b550ecda5836",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(
@@ -129,7 +129,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { enhancePrompt: progressivePromptEnhancer_enhancePrompt } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-prompt-enhancer",
-      contentSha256: "898c7821ffa4977319d38153e79883612108bd1efe3f1b5820580d0032847320",
+      contentSha256: "52b7fe3783bf16aca39436c47125d80dd7e94234786185db0e940d465ffd3f95",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(
@@ -137,7 +137,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: progressiveSiteMigration_module as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-site-migration",
-      contentSha256: "5d3141c72f3cece1b43a5088edcfa4826d52618ab783464ac67c4433dd185c41",
+      contentSha256: "1e8db9de078ccf47f02f615366e23afbfb56a43226b6198d18a00ee889e3f39d",
     }),
     defineExtensionArtifact({
       manifest: JSON.parse(
@@ -145,7 +145,7 @@ export function defineFirstPartyExtensionArtifacts(
       ) as unknown,
       module: { search: progressiveWebResearch_search, fetchPage: progressiveWebResearch_fetchPage } as unknown as Record<string, unknown>,
       extensionsDir: "extensions/progressive-web-research",
-      contentSha256: "a680f2bba272d1649bbe5e5a4b6d1376214b217851fe18393d9077ee48aac113",
+      contentSha256: "85ecafda0cdcca14c4262e04fd45ce340af9026b420d5d8cfaba33a345d54d85",
     }),
   ];
 }

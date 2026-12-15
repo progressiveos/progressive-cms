@@ -1,5 +1,7 @@
 # Skill: progressive-cms-content-agent
 
+SPDX-License-Identifier: AGPL-3.0-only
+
 **Version:** 1.5.1 (published Markdown and discovery guidance)
 **Purpose:** safely create, update, validate, preview and publish/schedule
 Progressive CMS content through public machine contracts — never through the
@@ -103,3 +105,5 @@ explicit `.md` and canonical HTML with `Accept: text/markdown` separately,
 compare substantive content, and follow [SEO rules](references/seo.md). Preserve
 existing availability settings unless asked to change them. `/llms.txt` is a
 bounded discovery index, not evidence that every published entry is listed.
+
+Preserve the source offer at `/.well-known/pcms-source` when changing the site. For modified network versions offer the actual corresponding source to all remote users, including changes and build instructions. Keep private data and credentials out of the archive.

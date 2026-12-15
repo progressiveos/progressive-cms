@@ -4,6 +4,7 @@ import type { Messages } from "./index.js";
 
 export const en: Messages = {
   app_title: "Progressive CMS — Admin",
+  source_code: "Source code",
   copyright_label: "© Progressive OS · progressive-os.com",
   copyright_url: "https://progressive-os.com",
   skip_to_content: "Skip to main content",

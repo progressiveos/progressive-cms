@@ -19,6 +19,7 @@ export default defineConfig({
   },
   build: {
     outDir: "dist",
+    license: { fileName: "third-party-licenses.json" },
     emptyOutDir: true,
     sourcemap: false,
     target: "es2022",

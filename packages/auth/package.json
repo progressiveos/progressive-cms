@@ -12,5 +12,5 @@
     "openid-client": "6.9.1",
     "otpauth": "9.5.2"
   },
-  "license": "Apache-2.0"
+  "license": "AGPL-3.0-only"
 }

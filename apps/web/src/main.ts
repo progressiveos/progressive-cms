@@ -107,6 +107,7 @@ import { registerMediaFilesRoute } from "./media-files.js";
 import { registerPreviewRoute } from "./preview.js";
 import { registerSeoFilesRoute } from "./seo-files.js";
 import { registerSiteRoute } from "./site.js";
+import { registerSourceOffer } from "./source-offer.js";
 import { registerThemeFilesRoute } from "./theme-files.js";
 import { loadThemePlacements } from "./theme-placements.js";
 import { readThemeManifestPresets } from "./theme-presets.js";
@@ -528,6 +529,13 @@ export async function buildWebRuntime(options: {
     ...(runtimeSecretBox === undefined ? {} : { runtimeSecretBox }),
     ...(updateOrchestrationPorts === undefined ? {} : { updateOrchestrationPorts }),
     ...(loadUpdateManifest() === undefined ? {} : { loadUpdateManifest }),
+  });
+
+  registerSourceOffer(fastify, {
+    release: resolvedRelease.mode === "release" ? resolvedRelease.identity : undefined,
+    version: readCmsVersionFromRelease(),
+    file: (options.env ?? process.env).PCMS_SOURCE_OFFER_FILE,
+    catalog: extensionCatalog,
   });
 
   // CMS Maintenance Mode (PCMS-OPS-T118): gates everything registered after

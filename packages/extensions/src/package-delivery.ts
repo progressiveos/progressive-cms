@@ -338,6 +338,7 @@ export async function loadIndependentExtensionCatalog(input: {
       contentSha256: pkg.digest,
       independentPackage: {
         digest: pkg.digest,
+        source: pkg.descriptor.source,
         adminModule: pkg.manifest.admin_contributions
           ? join(pkg.directory, "admin/index.js")
           : undefined,

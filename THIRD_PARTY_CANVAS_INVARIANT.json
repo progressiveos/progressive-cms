@@ -1,0 +1,1578 @@
+{
+  "schema": "pcms-graphics-attribution/1",
+  "basis": "Linux x86-64 GNU, upstream build inputs and extracted binary markers. Optional dependencies included conservatively.",
+  "packages": {
+    "@epic-web/invariant": {
+      "version": "1.0.0",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/@epic-web/invariant/-/invariant-1.0.0.tgz",
+      "integrity": "sha512-lrTPqgvfFQtR/eY/qkIzp98OGdNJu0m5ji3q/nJI8v3SXkRKEnWiOxMmbvcSoAIzv/cGiuvRy57k4suKQSAdwA==",
+      "files": {
+        "README.md": "cc2268af129c704007091211aa24976fb884d7278905f6222f44ea47756514fc",
+        "dist/index.d.ts": "d4aa397f36177c8490143e62ff8a72c1239852e2af42512fa9cc3f5e9c7949ec",
+        "dist/index.js": "97c894d224eba71f2a3a15b9ac7b9a021d34ea6217ef95965baf9b48bf1d3519",
+        "package.json": "7ea6214732ffa08ae74509ba2a86d58e04a70e500933ad9c885fde92000a6503"
+      },
+      "commit": "547be2246d3c39f8ca44dd0502b1aa70bf4378af"
+    },
+    "@napi-rs/canvas": {
+      "version": "1.0.9",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/@napi-rs/canvas/-/canvas-1.0.9.tgz",
+      "integrity": "sha512-QviPdJImDi/jMAvBfqaw+19BndMd/sizXVW3NnpMd3VJGz++QXkOHcP9kWR/smHG0hNjHeyuHFyrx/5lD0oNcQ==",
+      "files": {
+        "LICENSE": "8802fecf9da4367bc23bcf20b21cc143785fc6c92b152f3fa7fbe6ce08d344d6",
+        "README.md": "a831eb5344d2a1d5857a359ee640256255b301688ec54b3dca737a0b315a23ce",
+        "geometry.js": "2e0ae365059fdb0424ddd2da8401e240a250c52b7efca68680996a99e804c1a1",
+        "index.d.ts": "0f04ed30163f6501da3a7e0832e987a9396b5223674849974fbd6594a8112556",
+        "index.js": "bbdad32cab670261983ea56d4625fc7d07b1382f8bb7d6d31232bb2834861597",
+        "js-binding.js": "be59c8d4888630cf88656f65b63dd150e60bdb1d5eab0ba5b47c0a6cb389533e",
+        "load-image.js": "0237683fc138d2f2a60e656709ccec9425166d17fd9a831fe3a96a93b189a9cb",
+        "node-canvas.d.ts": "9bafd71a8907c9597f3548e97c68a70915844ccbdb00fa7a8e36f75001c497fb",
+        "node-canvas.js": "8e43a89cf0a01572b015a6746e8a287f0bc2f6c48a73abd67cf0e2a0934f2be6",
+        "package.json": "709a0b06f58f1cf88173c6b0c283e7a61ed9e5e225c6ba9dca766ae5313ebc1c"
+      },
+      "commit": "b2723ffae4e74e8c9df752902b137ec4061530e9"
+    },
+    "@napi-rs/canvas-linux-x64-gnu": {
+      "version": "1.0.9",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/@napi-rs/canvas-linux-x64-gnu/-/canvas-linux-x64-gnu-1.0.9.tgz",
+      "integrity": "sha512-6kaz3w0QMy77PDWk6rJ1ksIihdad3qzEyX2o2oGT8GwCaypfT5mhjr8buOO5hstyLxcWXDScuz56RsINLtBPIQ==",
+      "files": {
+        "README.md": "4183a65ac5cbd8df6d3ee4f21dd26d0ae64686cf952fea98a695ef3cbbb863a1",
+        "package.json": "ff5183ad72e20d10dceb4f18d59a4326edf023b5ae2d022a2f2b8ed8a693ffc2",
+        "skia.linux-x64-gnu.node": "732016755bc6bcb40553bb19e401d95985469c4eff61c0e4f934177599e88111"
+      }
+    }
+  },
+  "skia": "a9c42c9fce77cd748805df0ec67ef5718800b1e9",
+  "native": {
+    "base64-simd/LICENSE": {
+      "url": "https://raw.githubusercontent.com/Nugine/simd/d74c030d9dc4f3cae02146d1f497ff62726ef09a/LICENSE",
+      "sha256": "71674605ec4c087fe9eb534e3e4f9e26eb2e4aabcd76a29fd156c6a844d44b3d",
+      "text": "14e66de892a0e218a4d60b2cc41a17a28080c46621d812fa2471983d8c524748"
+    },
+    "brotli/LICENSE": {
+      "url": "https://raw.githubusercontent.com/google/brotli/6d03dfbedda1615c4cba1211f8d81735575209c8/LICENSE",
+      "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94",
+      "text": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94"
+    },
+    "expat/expat/COPYING": {
+      "url": "https://raw.githubusercontent.com/libexpat/libexpat/6154446fccefbf3ca644894f598969113b0c7bcd/expat/COPYING",
+      "sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
+      "text": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+    },
+    "freetype/LICENSE.TXT": {
+      "url": "https://raw.githubusercontent.com/freetype/freetype/264b5fbf5b912b39f98d038bf75d39be0a73f21b/LICENSE.TXT",
+      "sha256": "bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b",
+      "text": "bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b"
+    },
+    "freetype/docs/FTL.TXT": {
+      "url": "https://raw.githubusercontent.com/freetype/freetype/264b5fbf5b912b39f98d038bf75d39be0a73f21b/docs/FTL.TXT",
+      "sha256": "5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f",
+      "text": "97479118b04b703599687272ca3196067699123381454948830cd3c394e4f773"
+    },
+    "freetype/src/bdf/README": {
+      "url": "https://raw.githubusercontent.com/freetype/freetype/264b5fbf5b912b39f98d038bf75d39be0a73f21b/src/bdf/README",
+      "sha256": "7984455e7e5a9faba3797c8bf095fbe10cc846316b7320aff8c58402e22b82fe",
+      "text": "f07097bb2cfab274a512e73d4cd7f48073d592d443ab72d4227a72c9f3e0c7b2"
+    },
+    "freetype/src/pcf/README": {
+      "url": "https://raw.githubusercontent.com/freetype/freetype/264b5fbf5b912b39f98d038bf75d39be0a73f21b/src/pcf/README",
+      "sha256": "18d9782898d9eac04476e2f744678137b2a889689ed3e923e052fc396a86f86b",
+      "text": "a2ad395efb9a8bd8e29d44c8cd1541ea5d3cb6bb70df2243a1ab5ec13493abad"
+    },
+    "harfbuzz/COPYING": {
+      "url": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/9cb1fee51069b206effb4736e443b038d230789d/COPYING",
+      "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+      "text": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64"
+    },
+    "highway/LICENSE": {
+      "url": "https://raw.githubusercontent.com/google/highway/457c891775a7397bdb0376bb1031e6e027af1c48/LICENSE",
+      "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+      "text": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a"
+    },
+    "highway/LICENSE-BSD3": {
+      "url": "https://raw.githubusercontent.com/google/highway/457c891775a7397bdb0376bb1031e6e027af1c48/LICENSE-BSD3",
+      "sha256": "d25e82e26acd42ca3ccc9993622631163425b869b9e16284226d534cff6470f2",
+      "text": "dd501b33561583bba0e167395472527658489007fd4026dca1a81731591ee90a"
+    },
+    "icu/LICENSE": {
+      "url": "https://chromium.googlesource.com/chromium/deps/icu/+/d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738/LICENSE?format=TEXT",
+      "sha256": "e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af",
+      "text": "e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af"
+    },
+    "libaom-sys/LICENSE": {
+      "url": "https://raw.githubusercontent.com/njaard/libavif-rs/18304417e422120835c358cdd0721ee43e4c6d7c/LICENSE",
+      "sha256": "fe490679de7d4c113698ef4a4f130b10c2b561f6b847db87efbaefa64b9ac057",
+      "text": "fe490679de7d4c113698ef4a4f130b10c2b561f6b847db87efbaefa64b9ac057"
+    },
+    "libavif-sys/LICENSE": {
+      "url": "https://raw.githubusercontent.com/njaard/libavif-rs/c39a91dbf6c9414298d0066e5335c5312287af02/LICENSE",
+      "sha256": "fe490679de7d4c113698ef4a4f130b10c2b561f6b847db87efbaefa64b9ac057",
+      "text": "fe490679de7d4c113698ef4a4f130b10c2b561f6b847db87efbaefa64b9ac057"
+    },
+    "libjpeg-turbo/LICENSE.md": {
+      "url": "https://chromium.googlesource.com/chromium/deps/libjpeg_turbo/+/e14cbfaa85529d47f9f55b0f104a579c1061f9ad/LICENSE.md?format=TEXT",
+      "sha256": "96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430",
+      "text": "96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430"
+    },
+    "libjpeg-turbo/README.ijg": {
+      "url": "https://chromium.googlesource.com/chromium/deps/libjpeg_turbo/+/e14cbfaa85529d47f9f55b0f104a579c1061f9ad/README.ijg?format=TEXT",
+      "sha256": "75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6",
+      "text": "75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6"
+    },
+    "libjxl/LICENSE": {
+      "url": "https://raw.githubusercontent.com/libjxl/libjxl/332feb17d17311c748445f7ee75c4fb55cc38530/LICENSE",
+      "sha256": "8405932022a556380c2d8c272eff154a923feb197233f348ce5f7334fb0a5ede",
+      "text": "8405932022a556380c2d8c272eff154a923feb197233f348ce5f7334fb0a5ede"
+    },
+    "libjxl/PATENTS": {
+      "url": "https://raw.githubusercontent.com/libjxl/libjxl/332feb17d17311c748445f7ee75c4fb55cc38530/PATENTS",
+      "sha256": "91915f8ae056a68a3c5bdf05d9f6f78bb6903e27a8ca3a8434c9e4ac87300575",
+      "text": "91915f8ae056a68a3c5bdf05d9f6f78bb6903e27a8ca3a8434c9e4ac87300575"
+    },
+    "libpng/LICENSE": {
+      "url": "https://raw.githubusercontent.com/pnggroup/libpng/d5515b5b8be3901aac04e5bd8bd5c89f287bcd33/LICENSE",
+      "sha256": "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526",
+      "text": "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526"
+    },
+    "libwebp/COPYING": {
+      "url": "https://raw.githubusercontent.com/webmproject/libwebp/845d5476a866141ba35ac133f856fa62f0b7445f/COPYING",
+      "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+      "text": "e293d1dddc9785200b1f58a4f5293543cf8566d9e0b8a3c02fad955035b19f42"
+    },
+    "libwebp/PATENTS": {
+      "url": "https://raw.githubusercontent.com/webmproject/libwebp/845d5476a866141ba35ac133f856fa62f0b7445f/PATENTS",
+      "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+      "text": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c"
+    },
+    "llvm/libcxx/LICENSE.TXT": {
+      "url": "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-19.1.7/libcxx/LICENSE.TXT",
+      "sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b",
+      "text": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b"
+    },
+    "llvm/libcxxabi/LICENSE.TXT": {
+      "url": "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-19.1.7/libcxxabi/LICENSE.TXT",
+      "sha256": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c",
+      "text": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c"
+    },
+    "llvm/libunwind/LICENSE.TXT": {
+      "url": "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-19.1.7/libunwind/LICENSE.TXT",
+      "sha256": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d",
+      "text": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d"
+    },
+    "napi/LICENSE": {
+      "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/956e4525fea6a676ea3680b711382f167b899af9/LICENSE",
+      "sha256": "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215",
+      "text": "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215"
+    },
+    "napi-sys/LICENSE": {
+      "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/679eb79f5cf3c7c6b2850f4ab46092126f23dc5c/LICENSE",
+      "sha256": "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215",
+      "text": "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215"
+    },
+    "rust/LICENSE-APACHE": {
+      "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/LICENSE-APACHE",
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "text": "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+    },
+    "rust/LICENSE-MIT": {
+      "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/LICENSE-MIT",
+      "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1",
+      "text": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1"
+    },
+    "rust/library/compiler-builtins/LICENSE.txt": {
+      "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/library/compiler-builtins/LICENSE.txt",
+      "sha256": "ab6eec6caf0fa5775e411c7a8bc6a45c4ef2956b0980b157ab74fc5cd62a928b",
+      "text": "ab6eec6caf0fa5775e411c7a8bc6a45c4ef2956b0980b157ab74fc5cd62a928b"
+    },
+    "skia/LICENSE": {
+      "url": "https://raw.githubusercontent.com/google/skia/a9c42c9fce77cd748805df0ec67ef5718800b1e9/LICENSE",
+      "sha256": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd",
+      "text": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd"
+    },
+    "skia/modules/skcms/LICENSE": {
+      "url": "https://raw.githubusercontent.com/google/skia/a9c42c9fce77cd748805df0ec67ef5718800b1e9/modules/skcms/LICENSE",
+      "sha256": "e59bb5c5c6ba426a9ac4ba9fe667ad14c5166b12aa25be8af1d122b14fbe2e36",
+      "text": "e59bb5c5c6ba426a9ac4ba9fe667ad14c5166b12aa25be8af1d122b14fbe2e36"
+    },
+    "skia/third_party/expat/LICENSE": {
+      "url": "https://raw.githubusercontent.com/google/skia/a9c42c9fce77cd748805df0ec67ef5718800b1e9/third_party/expat/LICENSE",
+      "sha256": "cca48bacd6e7ed63f00b42a346bcc8549a460b41efe75d93db350fc882f54dca",
+      "text": "cca48bacd6e7ed63f00b42a346bcc8549a460b41efe75d93db350fc882f54dca"
+    },
+    "skia/third_party/harfbuzz/LICENSE": {
+      "url": "https://raw.githubusercontent.com/google/skia/a9c42c9fce77cd748805df0ec67ef5718800b1e9/third_party/harfbuzz/LICENSE",
+      "sha256": "cca48bacd6e7ed63f00b42a346bcc8549a460b41efe75d93db350fc882f54dca",
+      "text": "cca48bacd6e7ed63f00b42a346bcc8549a460b41efe75d93db350fc882f54dca"
+    },
+    "skia/third_party/wuffs/LICENSE": {
+      "url": "https://raw.githubusercontent.com/google/skia/a9c42c9fce77cd748805df0ec67ef5718800b1e9/third_party/wuffs/LICENSE",
+      "sha256": "e59bb5c5c6ba426a9ac4ba9fe667ad14c5166b12aa25be8af1d122b14fbe2e36",
+      "text": "e59bb5c5c6ba426a9ac4ba9fe667ad14c5166b12aa25be8af1d122b14fbe2e36"
+    },
+    "wuffs/LICENSE": {
+      "url": "https://raw.githubusercontent.com/google/wuffs-mirror-release-c/e3f919ccfe3ef542cfc983a82146070258fb57f8/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "text": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a"
+    },
+    "zlib/LICENSE": {
+      "url": "https://chromium.googlesource.com/chromium/src/third_party/zlib/+/646b7f569718921d7d4b5b8e22572ff6c76f2596/LICENSE?format=TEXT",
+      "sha256": "e1cfcc55c325b3f78cf55df9664abaa066e2271dffe8213347d9fccdfbac8f2c",
+      "text": "e1cfcc55c325b3f78cf55df9664abaa066e2271dffe8213347d9fccdfbac8f2c"
+    },
+    "freetype/src/gzip/zlib.h": {
+      "url": "https://raw.githubusercontent.com/freetype/freetype/264b5fbf5b912b39f98d038bf75d39be0a73f21b/src/gzip/zlib.h",
+      "sha256": "c86a25c27f74cb97b8fa07b175f479f063d5064ace9995b4684063643c81cf1b",
+      "text": "02421fcfbfb1d656ef0b6ff4cd3c39f2946f08c3219fa42db482add7ce1f53ea",
+      "lines": [
+        1,
+        29
+      ]
+    },
+    "freetype/src/base/fthash.c": {
+      "url": "https://raw.githubusercontent.com/freetype/freetype/264b5fbf5b912b39f98d038bf75d39be0a73f21b/src/base/fthash.c",
+      "sha256": "693e5a54b3ce30140975a94a3369dbe706eb1f280c69e80da426d39cc45b94ef",
+      "text": "180939ebfe3b23a864b4ed529b46fd81a200c6907454f7f99a370674a4f8bff6",
+      "lines": [
+        1,
+        31
+      ]
+    },
+    "freetype/include/freetype/internal/fthash.h": {
+      "url": "https://raw.githubusercontent.com/freetype/freetype/264b5fbf5b912b39f98d038bf75d39be0a73f21b/include/freetype/internal/fthash.h",
+      "sha256": "023d88d49d29ecf3833db7717a3f7ae223c17ec2012bdb5bf33bb67abaf616c4",
+      "text": "92aa10c09827816273eca796497e7c9ebbd8afd3120168d07c993cd2cf1ecd25",
+      "lines": [
+        1,
+        31
+      ]
+    },
+    "libjpeg-turbo/simd/nasm/jsimdext.inc": {
+      "url": "https://chromium.googlesource.com/chromium/deps/libjpeg_turbo/+/e14cbfaa85529d47f9f55b0f104a579c1061f9ad/simd/nasm/jsimdext.inc?format=TEXT",
+      "sha256": "000b2df5469d2f94ea20a1b3d638b94031dad296f006600e1dbff79eded5facb",
+      "text": "f772498d971dbee1bc3e6a5c31dbe08caea6e58a36008288aa34b003b1a81ba0",
+      "lines": [
+        1,
+        29
+      ]
+    },
+    "wuffs/release/c/wuffs-v0.3.c": {
+      "url": "https://raw.githubusercontent.com/google/wuffs-mirror-release-c/e3f919ccfe3ef542cfc983a82146070258fb57f8/release/c/wuffs-v0.3.c",
+      "sha256": "ca10c422ebd4bf9f2cc469bafec4d5606eed3db0db7cbe21cb5232249ac0fe68",
+      "text": "3b2f3521bdfe18740646352b8800fb4b49e57b3e2693805820891b97899ff0a9",
+      "lines": [
+        38,
+        50
+      ]
+    }
+  },
+  "rust": {
+    "addr2line-0.25.1": {
+      "name": "addr2line",
+      "version": "0.25.1",
+      "license": "Apache-2.0 OR MIT",
+      "source": "https://static.crates.io/crates/addr2line/addr2line-0.25.1.crate",
+      "sha256": "1b5d307320b3181d6d7954e663bd7c774a838b8220fe0593c86d9fb09f498b4b",
+      "inventory": "rust-std",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "e99d88d232bf57d70f0fb87f6b496d44b6653f99f8a63d250a54c61ea4bcde40"
+      ]
+    },
+    "adler2-2.0.1": {
+      "name": "adler2",
+      "version": "2.0.1",
+      "license": "0BSD OR MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/adler2/adler2-2.0.1.crate",
+      "sha256": "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa",
+      "inventory": "rust-std",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "56a24963c5251611729d1b6cdd6510dd409e7a7a4ddb1955cd319c3a50678b31",
+        "861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17"
+      ]
+    },
+    "aho-corasick-1.1.4": {
+      "name": "aho-corasick",
+      "version": "1.1.4",
+      "license": "Unlicense OR MIT",
+      "source": "https://static.crates.io/crates/aho-corasick/aho-corasick-1.1.4.crate",
+      "sha256": "ddd31a130427c27518df266943a5308ed92d4b226cc639f5a8f1002816174301",
+      "inventory": "canvas",
+      "notices": [
+        "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+        "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+        "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+      ]
+    },
+    "anyhow-1.0.104": {
+      "name": "anyhow",
+      "version": "1.0.104",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/anyhow/anyhow-1.0.104.crate",
+      "sha256": "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "base64-simd-0.8.0": {
+      "name": "base64-simd",
+      "version": "0.8.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/base64-simd/base64-simd-0.8.0.crate",
+      "sha256": "339abbe78e73178762e23bea9dfd08e697eb3f3301cd4be981c0f78ba5859195",
+      "inventory": "canvas",
+      "notices": [
+        "14e66de892a0e218a4d60b2cc41a17a28080c46621d812fa2471983d8c524748"
+      ]
+    },
+    "bitflags-2.13.1": {
+      "name": "bitflags",
+      "version": "2.13.1",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/bitflags/bitflags-2.13.1.crate",
+      "sha256": "b588b76d00fde79687d7646a9b5bdf3cc0f655e0bbd080335a95d7e96f3587da",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+      ]
+    },
+    "bumpalo-3.20.3": {
+      "name": "bumpalo",
+      "version": "3.20.3",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/bumpalo/bumpalo-3.20.3.crate",
+      "sha256": "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "65f94e99ddaf4f5d1782a6dae23f35d4293a9a01444a13135a6887017d353cee"
+      ]
+    },
+    "bytemuck-1.25.2": {
+      "name": "bytemuck",
+      "version": "1.25.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "https://static.crates.io/crates/bytemuck/bytemuck-1.25.2.crate",
+      "sha256": "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797",
+      "inventory": "canvas",
+      "notices": [
+        "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151",
+        "9df9ba60a11af705f2e451b53762686e615d86f76b169cf075c3237730dbd7e2",
+        "e3ba223bb1423f0aad8c3dfce0fe3148db48926d41e6fbc3afbbf5ff9e1c89cb"
+      ]
+    },
+    "cc-1.4.0": {
+      "name": "cc",
+      "version": "1.4.0",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/cc/cc-1.4.0.crate",
+      "sha256": "5add81bb678e6cb321aff7fa0dc7689ad82b112dbc032cea19f91d6b8e3582b9",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      ]
+    },
+    "cfb-0.14.0": {
+      "name": "cfb",
+      "version": "0.14.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/cfb/cfb-0.14.0.crate",
+      "sha256": "a347dcabdae9c31b0825fd6a8bed285ec9c2acb89c47827126d52fa4f59cece3",
+      "inventory": "canvas",
+      "notices": [
+        "ebaac853b53fec0ed475796f533ce676912a4df9ad9d8a621fa76d5060591e10"
+      ]
+    },
+    "cfg-if-1.0.4": {
+      "name": "cfg-if",
+      "version": "1.0.4",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/cfg-if/cfg-if-1.0.4.crate",
+      "sha256": "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      ]
+    },
+    "cmake-0.1.58": {
+      "name": "cmake",
+      "version": "0.1.58",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/cmake/cmake-0.1.58.crate",
+      "sha256": "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      ]
+    },
+    "color_quant-1.1.0": {
+      "name": "color_quant",
+      "version": "1.1.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/color_quant/color_quant-1.1.0.crate",
+      "sha256": "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b",
+      "inventory": "canvas",
+      "notices": [
+        "592dc80f1a865d20d61a2006a2d29ce34a2bc28cd7e868ab300fdeed6da154ca"
+      ]
+    },
+    "convert_case-0.11.0": {
+      "name": "convert_case",
+      "version": "0.11.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/convert_case/convert_case-0.11.0.crate",
+      "sha256": "affbf0190ed2caf063e3def54ff444b449371d55c58e513a95ab98eca50adb49",
+      "inventory": "canvas",
+      "notices": [
+        "e100f7104b0df01d9ca81432d47c21ec30c86ab8b3d706f6c5c61f5a3c0a661c"
+      ]
+    },
+    "cssparser-0.38.0": {
+      "name": "cssparser",
+      "version": "0.38.0",
+      "license": "MPL-2.0",
+      "source": "https://static.crates.io/crates/cssparser/cssparser-0.38.0.crate",
+      "sha256": "11119743ad110e8c1bdccd930d7f5c30c99e5fc76a7b63ec9807e84eef0c5f59",
+      "inventory": "canvas",
+      "notices": [
+        "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+      ]
+    },
+    "cssparser-color-0.6.0": {
+      "name": "cssparser-color",
+      "version": "0.6.0",
+      "license": "MPL-2.0",
+      "source": "https://static.crates.io/crates/cssparser-color/cssparser-color-0.6.0.crate",
+      "sha256": "cc0e59e8bcc238f0f9b9f29f4d649e5c192dbf277999d0c23d1a312af3fb7a3e",
+      "inventory": "canvas",
+      "notices": [
+        "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+      ]
+    },
+    "cssparser-macros-0.7.0": {
+      "name": "cssparser-macros",
+      "version": "0.7.0",
+      "license": "MPL-2.0",
+      "source": "https://static.crates.io/crates/cssparser-macros/cssparser-macros-0.7.0.crate",
+      "sha256": "10a2a99df6e410a8ff4245aa2006499ea662245f967cc7c0a38c83ef8eb44dbf",
+      "inventory": "canvas",
+      "notices": [
+        "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+      ]
+    },
+    "ctor-1.0.11": {
+      "name": "ctor",
+      "version": "1.0.11",
+      "license": "Apache-2.0 OR MIT",
+      "source": "https://static.crates.io/crates/ctor/ctor-1.0.11.crate",
+      "sha256": "e9bb72bb94fdc1bd619f4c18cc91ecf6302aeb333d31b3c6ec0bb841cd920209",
+      "inventory": "canvas",
+      "notices": [
+        "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae",
+        "fd80a26fbb3f644af1fa994134446702932968519797227e07a1368dea80f0bc"
+      ]
+    },
+    "dtoa-1.0.11": {
+      "name": "dtoa",
+      "version": "1.0.11",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/dtoa/dtoa-1.0.11.crate",
+      "sha256": "4c3cf4824e2d5f025c7b531afcb2325364084a16806f6d47fbc1f5fbd9960590",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "dtoa-short-0.3.5": {
+      "name": "dtoa-short",
+      "version": "0.3.5",
+      "license": "MPL-2.0",
+      "source": "https://static.crates.io/crates/dtoa-short/dtoa-short-0.3.5.crate",
+      "sha256": "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87",
+      "inventory": "canvas",
+      "notices": [
+        "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+      ]
+    },
+    "fastrand-2.5.0": {
+      "name": "fastrand",
+      "version": "2.5.0",
+      "license": "Apache-2.0 OR MIT",
+      "source": "https://static.crates.io/crates/fastrand/fastrand-2.5.0.crate",
+      "sha256": "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      ]
+    },
+    "find-msvc-tools-0.1.9": {
+      "name": "find-msvc-tools",
+      "version": "0.1.9",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/find-msvc-tools/find-msvc-tools-0.1.9.crate",
+      "sha256": "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      ]
+    },
+    "fnv-1.0.7": {
+      "name": "fnv",
+      "version": "1.0.7",
+      "license": "Apache-2.0 / MIT",
+      "source": "https://static.crates.io/crates/fnv/fnv-1.0.7.crate",
+      "sha256": "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "65fdb6c76cd61612070c066eec9ecdb30ee74fb27859d0d9af58b9f499fd0c3e"
+      ]
+    },
+    "foldhash-0.2.0": {
+      "name": "foldhash",
+      "version": "0.2.0",
+      "license": "Zlib",
+      "source": "https://static.crates.io/crates/foldhash/foldhash-0.2.0.crate",
+      "sha256": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb",
+      "inventory": "rust-std",
+      "notices": [
+        "1d4c38d56650edc2c673cadbec74bec14db1fe8f2f10f4e3477dcbb49563be40"
+      ]
+    },
+    "futures-0.3.33": {
+      "name": "futures",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/futures/futures-0.3.33.crate",
+      "sha256": "a88cf1f829d945f548cf8fec32c61b1f202b6d93b45848602fc02af4b12ad218",
+      "inventory": "canvas",
+      "notices": [
+        "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+        "8337133fbd3cd6b5de6ca9fd048a242a01045f3257add148a03c29f91e51e2b2"
+      ]
+    },
+    "futures-channel-0.3.33": {
+      "name": "futures-channel",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/futures-channel/futures-channel-0.3.33.crate",
+      "sha256": "262590f4fe6afeb0bc83be1daa64e52657fe185690a958af7f3ad0e92085c5ae",
+      "inventory": "canvas",
+      "notices": [
+        "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+        "8337133fbd3cd6b5de6ca9fd048a242a01045f3257add148a03c29f91e51e2b2"
+      ]
+    },
+    "futures-core-0.3.33": {
+      "name": "futures-core",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/futures-core/futures-core-0.3.33.crate",
+      "sha256": "2cd50c473c80f6d7c3670a752354b8e569b1a7cbfdc0419ec88e5edad85e0dc7",
+      "inventory": "canvas",
+      "notices": [
+        "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+        "8337133fbd3cd6b5de6ca9fd048a242a01045f3257add148a03c29f91e51e2b2"
+      ]
+    },
+    "futures-executor-0.3.33": {
+      "name": "futures-executor",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/futures-executor/futures-executor-0.3.33.crate",
+      "sha256": "6754879cc9f2c66f88c6e5c35344bb0bdb0708b0352b1201815667c7eabc7458",
+      "inventory": "canvas",
+      "notices": [
+        "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+        "8337133fbd3cd6b5de6ca9fd048a242a01045f3257add148a03c29f91e51e2b2"
+      ]
+    },
+    "futures-io-0.3.33": {
+      "name": "futures-io",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/futures-io/futures-io-0.3.33.crate",
+      "sha256": "4577ecaa3c4f96589d473f679a71b596316f6641bc350038b962a5daf0085d7a",
+      "inventory": "canvas",
+      "notices": [
+        "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+        "8337133fbd3cd6b5de6ca9fd048a242a01045f3257add148a03c29f91e51e2b2"
+      ]
+    },
+    "futures-macro-0.3.33": {
+      "name": "futures-macro",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/futures-macro/futures-macro-0.3.33.crate",
+      "sha256": "2d6d3cde68c518367be28956066ddfef33813991b77a55005a69dae04bf3b10b",
+      "inventory": "canvas",
+      "notices": [
+        "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+        "8337133fbd3cd6b5de6ca9fd048a242a01045f3257add148a03c29f91e51e2b2"
+      ]
+    },
+    "futures-sink-0.3.33": {
+      "name": "futures-sink",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/futures-sink/futures-sink-0.3.33.crate",
+      "sha256": "e34418ac499d6305c2fb5ad0ed2f6ac998c5f8ca209b4510f7f94242c647e307",
+      "inventory": "canvas",
+      "notices": [
+        "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+        "8337133fbd3cd6b5de6ca9fd048a242a01045f3257add148a03c29f91e51e2b2"
+      ]
+    },
+    "futures-task-0.3.33": {
+      "name": "futures-task",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/futures-task/futures-task-0.3.33.crate",
+      "sha256": "b231ed28831efb4a61a08580c4bc233ec56bc009f4cd8f52da2c3cb97df0c109",
+      "inventory": "canvas",
+      "notices": [
+        "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+        "8337133fbd3cd6b5de6ca9fd048a242a01045f3257add148a03c29f91e51e2b2"
+      ]
+    },
+    "futures-util-0.3.33": {
+      "name": "futures-util",
+      "version": "0.3.33",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/futures-util/futures-util-0.3.33.crate",
+      "sha256": "a77a90a256fce34da66415271e30f94ee91c57b04b8a2c042d9cf3220179deaa",
+      "inventory": "canvas",
+      "notices": [
+        "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd",
+        "8337133fbd3cd6b5de6ca9fd048a242a01045f3257add148a03c29f91e51e2b2"
+      ]
+    },
+    "gif-0.14.2": {
+      "name": "gif",
+      "version": "0.14.2",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/gif/gif-0.14.2.crate",
+      "sha256": "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "77257f3d2181236b1aee78920238062ae64efe13c5d858b2db126e79c9e1b14f"
+      ]
+    },
+    "gimli-0.32.3": {
+      "name": "gimli",
+      "version": "0.32.3",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/gimli/gimli-0.32.3.crate",
+      "sha256": "e629b9b98ef3dd8afe6ca2bd0f89306cec16d43d907889945bc5d6687f2f13c7",
+      "inventory": "rust-std",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
+      ]
+    },
+    "hashbrown-0.17.1": {
+      "name": "hashbrown",
+      "version": "0.17.1",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/hashbrown/hashbrown-0.17.1.crate",
+      "sha256": "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a",
+      "inventory": "rust-std",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2"
+      ]
+    },
+    "hermit-abi-0.5.2": {
+      "name": "hermit-abi",
+      "version": "0.5.2",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/hermit-abi/hermit-abi-0.5.2.crate",
+      "sha256": "fc0fef456e4baa96da950455cd02c081ca953b141298e41db3fc7e36b1da849c",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      ]
+    },
+    "imagesize-0.15.0": {
+      "name": "imagesize",
+      "version": "0.15.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/imagesize/imagesize-0.15.0.crate",
+      "sha256": "65b27460c2c92b037f3f94c538ed9a3342f3fdf923606781629ccb35f82d042a",
+      "inventory": "canvas",
+      "notices": [
+        "fa0d694967d5c279e70a5c7b7e4b9929e4c1c8c1b8506998e66fc2f1547b200a"
+      ]
+    },
+    "infer-0.22.0": {
+      "name": "infer",
+      "version": "0.22.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/infer/infer-0.22.0.crate",
+      "sha256": "f4200d433cbd5178df7797c9c2e75b348b728e39631cf14520d1e2fc424201f4",
+      "inventory": "canvas",
+      "notices": [
+        "270b0d81891aa44c7e8726cf9432dade9556a01c848bacd2f3ef839c9c1a1859"
+      ]
+    },
+    "itoa-1.0.18": {
+      "name": "itoa",
+      "version": "1.0.18",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/itoa/itoa-1.0.18.crate",
+      "sha256": "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "js-sys-0.3.103": {
+      "name": "js-sys",
+      "version": "0.3.103",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/js-sys/js-sys-0.3.103.crate",
+      "sha256": "53b44bfcdb3f8d5837a46dae1ca9660a837176eee74a28b229bc626816589102",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      ]
+    },
+    "libaom-sys-0.17.2+libaom.3.11.0": {
+      "name": "libaom-sys",
+      "version": "0.17.2+libaom.3.11.0",
+      "license": "BSD-2-Clause",
+      "source": "https://static.crates.io/crates/libaom-sys/libaom-sys-0.17.2+libaom.3.11.0.crate",
+      "sha256": "7c4fce8aaf0c2d8534529b0698ed98ec1da8d35319588d20b0d79ce6446e4194",
+      "inventory": "canvas",
+      "notices": [
+        "0acc2fcb27472bdc9aaf8b71f37055bbdac4f54671b7d922f241bd7fcd0dd3e6",
+        "20678ab10402659106dc4c147c97b2a6e94b5c0695415e15a8f195ebc3547922",
+        "2b2cc1180c7e6988328ad2033b04b80117419db9c4c584918bbb3cfec7e9364f",
+        "3edb5f5496bfff3d6d4a62fa75fe996b814920d0d6e348c2e65c589e7ac5d177",
+        "499041ddee5227b6f29ca06c17803e5fe24d60f243c69635cd76b7ba08d0ddd5",
+        "60f3f7e003a4a7736aad7c008380fbfbcd3bf19544c589efebba824a2b9e145b",
+        "719d8fa235f2068e0ae6d6a7dceb0a7720d7840f0f0ebed29957989e6ded3cd8",
+        "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+        "d6e0a5250dd67ab8106d32809dd71f2629f1205b570f7807487b5ea7b7964322",
+        "e293d1dddc9785200b1f58a4f5293543cf8566d9e0b8a3c02fad955035b19f42",
+        "eb1955a99d10bf2bbb37c375e7a61bdb560b76ab8590c1a45be6c2a20245146e",
+        "fe490679de7d4c113698ef4a4f130b10c2b561f6b847db87efbaefa64b9ac057",
+        "ff6c857ce2708e87701323078aef115c1872a1f80a9649f86dc899b48083bc60"
+      ]
+    },
+    "libavif-0.14.0": {
+      "name": "libavif",
+      "version": "0.14.0",
+      "license": "BSD-2-Clause",
+      "source": "https://static.crates.io/crates/libavif/libavif-0.14.0.crate",
+      "sha256": "0b710faf0de92da0e32a9a9c89bbf849e37277fd447b4f17b0f0f798796ae1f2",
+      "inventory": "canvas",
+      "notices": [
+        "fe490679de7d4c113698ef4a4f130b10c2b561f6b847db87efbaefa64b9ac057"
+      ]
+    },
+    "libavif-sys-0.17.0+libavif.1.0.4": {
+      "name": "libavif-sys",
+      "version": "0.17.0+libavif.1.0.4",
+      "license": "BSD-2-Clause",
+      "source": "https://static.crates.io/crates/libavif-sys/libavif-sys-0.17.0+libavif.1.0.4.crate",
+      "sha256": "490ca74b61e773140bebb086c81facb23273a99364a9ab0c92ab1532b90ade35",
+      "inventory": "canvas",
+      "notices": [
+        "10952217a6d404de8bf8a997fbea9b88f682df1fe98cb9b9f467ade641525639",
+        "fe490679de7d4c113698ef4a4f130b10c2b561f6b847db87efbaefa64b9ac057"
+      ]
+    },
+    "libc-0.2.185": {
+      "name": "libc",
+      "version": "0.2.185",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/libc/libc-0.2.185.crate",
+      "sha256": "52ff2c0fe9bc6cb6b14a0592c2ff4fa9ceb83eea9db979b0487cd054946a2b8f",
+      "inventory": "rust-std",
+      "notices": [
+        "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "libc-0.2.189": {
+      "name": "libc",
+      "version": "0.2.189",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/libc/libc-0.2.189.crate",
+      "sha256": "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2",
+      "inventory": "canvas",
+      "notices": [
+        "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "libloading-0.9.0": {
+      "name": "libloading",
+      "version": "0.9.0",
+      "license": "ISC",
+      "source": "https://static.crates.io/crates/libloading/libloading-0.9.0.crate",
+      "sha256": "754ca22de805bb5744484a5b151a9e1a8e837d5dc232c2d7d8c2e3492edc8b60",
+      "inventory": "canvas",
+      "notices": [
+        "b29f8b01452350c20dd1af16ef83b598fea3053578ccc1c7a0ef40e57be2620f"
+      ]
+    },
+    "libmimalloc-sys2-0.1.60": {
+      "name": "libmimalloc-sys2",
+      "version": "0.1.60",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/libmimalloc-sys2/libmimalloc-sys2-0.1.60.crate",
+      "sha256": "921641155d9dc4f434332abd912518e33c70e37c557434818b6cfd1fbbb6138d",
+      "inventory": "canvas",
+      "notices": [
+        "749fb95e4a9e1243171ca9b8fc88ff4ade011060cade11d121ead9c57456cb1e",
+        "82ade5d7d9b029044b5fbbc326207fc47c2d44ee4dd71e8a559c36d728217de9"
+      ]
+    },
+    "memchr-2.7.6": {
+      "name": "memchr",
+      "version": "2.7.6",
+      "license": "Unlicense OR MIT",
+      "source": "https://static.crates.io/crates/memchr/memchr-2.7.6.crate",
+      "sha256": "f52b00d39961fc5b2736ea853c9cc86238e165017a493d1d5c8eac6bdc4cc273",
+      "inventory": "rust-std",
+      "notices": [
+        "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+        "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+        "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+      ]
+    },
+    "memchr-2.8.3": {
+      "name": "memchr",
+      "version": "2.8.3",
+      "license": "Unlicense OR MIT",
+      "source": "https://static.crates.io/crates/memchr/memchr-2.8.3.crate",
+      "sha256": "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98",
+      "inventory": "canvas",
+      "notices": [
+        "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+        "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+        "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+      ]
+    },
+    "mimalloc-safe-0.1.64": {
+      "name": "mimalloc-safe",
+      "version": "0.1.64",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/mimalloc-safe/mimalloc-safe-0.1.64.crate",
+      "sha256": "afd082b59cfceeb3bf31dbff65e7b96e1f94fa9b918e131d02353e6867a12824",
+      "inventory": "canvas",
+      "notices": [
+        "749fb95e4a9e1243171ca9b8fc88ff4ade011060cade11d121ead9c57456cb1e"
+      ]
+    },
+    "miniz_oxide-0.8.9": {
+      "name": "miniz_oxide",
+      "version": "0.8.9",
+      "license": "MIT OR Zlib OR Apache-2.0",
+      "source": "https://static.crates.io/crates/miniz_oxide/miniz_oxide-0.8.9.crate",
+      "sha256": "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316",
+      "inventory": "rust-std",
+      "notices": [
+        "0a54e647fe54104658b5e563c04c6f9edf251710e47bce692e0bd990a4ddaa39",
+        "4108245a1f2df9d4e94df8abed5b4ba0759bb2f9b40a6b939f1be141077ae50b",
+        "799e9ca9d179295ef372f25d3769cdda7d25bb2668add6a6a1e22d1e4c678b8d",
+        "bb28c48e3e078166e91cfc2b6db7ffebb8a0973b9e23b3df060561292d8d69ec"
+      ]
+    },
+    "napi-3.12.1": {
+      "name": "napi",
+      "version": "3.12.1",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/napi/napi-3.12.1.crate",
+      "sha256": "459197f1592f4c3dbbf9c1b13f5a4599a343e4ef66b96bc340e2a518b36a6662",
+      "inventory": "canvas",
+      "notices": [
+        "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215"
+      ]
+    },
+    "napi-build-2.4.1": {
+      "name": "napi-build",
+      "version": "2.4.1",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/napi-build/napi-build-2.4.1.crate",
+      "sha256": "60fdf9b392c50e7c4170fa633bd909490ed7835cea4c046776d1a4dd8d2ae0ab",
+      "inventory": "canvas",
+      "notices": [
+        "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215"
+      ]
+    },
+    "napi-derive-3.6.3": {
+      "name": "napi-derive",
+      "version": "3.6.3",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/napi-derive/napi-derive-3.6.3.crate",
+      "sha256": "0fa55ea69990c90b888e9e77044410e304ce7f35de599dc6d0b5c1923d2e59af",
+      "inventory": "canvas",
+      "notices": [
+        "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215"
+      ]
+    },
+    "napi-derive-backend-6.1.2": {
+      "name": "napi-derive-backend",
+      "version": "6.1.2",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/napi-derive-backend/napi-derive-backend-6.1.2.crate",
+      "sha256": "df4056ac7c18e4438ccf0edaed4340ca0d269278c8ec19284f7b23cb039fd0ae",
+      "inventory": "canvas",
+      "notices": [
+        "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215"
+      ]
+    },
+    "napi-sys-3.3.0": {
+      "name": "napi-sys",
+      "version": "3.3.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/napi-sys/napi-sys-3.3.0.crate",
+      "sha256": "85fbf1fa9f1babfe396d74bbbf52b3643770243e8f5b0b46715d4caf7f0dfc9a",
+      "inventory": "canvas",
+      "notices": [
+        "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215"
+      ]
+    },
+    "nohash-hasher-0.2.0": {
+      "name": "nohash-hasher",
+      "version": "0.2.0",
+      "license": "Apache-2.0 OR MIT",
+      "source": "https://static.crates.io/crates/nohash-hasher/nohash-hasher-0.2.0.crate",
+      "sha256": "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451",
+      "inventory": "canvas",
+      "notices": [
+        "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a",
+        "ec353d4fecf7963b4c054384557e5dbc3c7a717997eb4a3815b315721a6aa75a"
+      ]
+    },
+    "nom-8.0.0": {
+      "name": "nom",
+      "version": "8.0.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/nom/nom-8.0.0.crate",
+      "sha256": "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405",
+      "inventory": "canvas",
+      "notices": [
+        "4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0"
+      ]
+    },
+    "num_cpus-1.17.0": {
+      "name": "num_cpus",
+      "version": "1.17.0",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/num_cpus/num_cpus-1.17.0.crate",
+      "sha256": "91df4bbde75afed763b708b7eee1e8e7651e02d97f6d5dd763e89367e957b23b",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "1626f2c950cee975b5809748e288468141d09aa420314c7c9b35e6e62b772b2d"
+      ]
+    },
+    "object-0.37.3": {
+      "name": "object",
+      "version": "0.37.3",
+      "license": "Apache-2.0 OR MIT",
+      "source": "https://static.crates.io/crates/object/object-0.37.3.crate",
+      "sha256": "ff76201f031d8863c38aa7f905eca4f53abbfa15f609db4277d44cd8938f33fe",
+      "inventory": "rust-std",
+      "notices": [
+        "0b74dfa0bcee5c420c6b7f67b4b2658f9ab8388c97b8e733975f2cecbdd668a6",
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4"
+      ]
+    },
+    "once_cell-1.21.4": {
+      "name": "once_cell",
+      "version": "1.21.4",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/once_cell/once_cell-1.21.4.crate",
+      "sha256": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      ]
+    },
+    "outref-0.5.2": {
+      "name": "outref",
+      "version": "0.5.2",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/outref/outref-0.5.2.crate",
+      "sha256": "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e",
+      "inventory": "canvas",
+      "notices": [
+        "21e65a2d9564db9ef28dad3c0444eeb83a96b0cd5047a168d409c00c650bde6f"
+      ]
+    },
+    "phf-0.14.0": {
+      "name": "phf",
+      "version": "0.14.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/phf/phf-0.14.0.crate",
+      "sha256": "010378780309880b08997fae13be7834dba947d36393bd372f2b1556deb2a2f6",
+      "inventory": "canvas",
+      "notices": [
+        "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38"
+      ]
+    },
+    "phf_generator-0.14.0": {
+      "name": "phf_generator",
+      "version": "0.14.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/phf_generator/phf_generator-0.14.0.crate",
+      "sha256": "aeb62e0959d5a1bebc965f4d15d9e2b7cea002b6b0f5ba8cde6cc26738467100",
+      "inventory": "canvas",
+      "notices": [
+        "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38"
+      ]
+    },
+    "phf_macros-0.14.0": {
+      "name": "phf_macros",
+      "version": "0.14.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/phf_macros/phf_macros-0.14.0.crate",
+      "sha256": "5fa8d0ca26d424d27630da600c6624696e7dec8bf7b3b492b383c5dc49e5e085",
+      "inventory": "canvas",
+      "notices": [
+        "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38"
+      ]
+    },
+    "phf_shared-0.14.0": {
+      "name": "phf_shared",
+      "version": "0.14.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/phf_shared/phf_shared-0.14.0.crate",
+      "sha256": "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89",
+      "inventory": "canvas",
+      "notices": [
+        "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38"
+      ]
+    },
+    "pin-project-lite-0.2.17": {
+      "name": "pin-project-lite",
+      "version": "0.2.17",
+      "license": "Apache-2.0 OR MIT",
+      "source": "https://static.crates.io/crates/pin-project-lite/pin-project-lite-0.2.17.crate",
+      "sha256": "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "bb28c48e3e078166e91cfc2b6db7ffebb8a0973b9e23b3df060561292d8d69ec"
+      ]
+    },
+    "proc-macro2-1.0.107": {
+      "name": "proc-macro2",
+      "version": "1.0.107",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/proc-macro2/proc-macro2-1.0.107.crate",
+      "sha256": "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "quote-1.0.47": {
+      "name": "quote",
+      "version": "1.0.47",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/quote/quote-1.0.47.crate",
+      "sha256": "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "rand-0.9.2": {
+      "name": "rand",
+      "version": "0.9.2",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/rand/rand-0.9.2.crate",
+      "sha256": "6db2770f06117d490610c7488547d543617b21bfa07796d7a12f6f1bd53850d1",
+      "inventory": "rust-std",
+      "notices": [
+        "209fbbe0ad52d9235e37badf9cadfe4dbdc87203179c0899e738b39ade42177b",
+        "7fe0ec5fd291b829e20056d50b1c56f947d515655f7eddfe9ce493753550bff0",
+        "90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5"
+      ]
+    },
+    "rand_core-0.9.3": {
+      "name": "rand_core",
+      "version": "0.9.3",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/rand_core/rand_core-0.9.3.crate",
+      "sha256": "99d9a13982dcf210057a8a78572b2217b667c3beacbf3a0d8b454f6f82837d38",
+      "inventory": "rust-std",
+      "notices": [
+        "209fbbe0ad52d9235e37badf9cadfe4dbdc87203179c0899e738b39ade42177b",
+        "767317d72c1699ce7cb8d78de8a9db755e48d2c50da8afb7976f26662dbbfeb3",
+        "90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5"
+      ]
+    },
+    "regex-1.13.1": {
+      "name": "regex",
+      "version": "1.13.1",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/regex/regex-1.13.1.crate",
+      "sha256": "f020237b6c8eed93db2e2cb53c00c60a8e1bc73da7d073199a1180401450218d",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+      ]
+    },
+    "regex-automata-0.4.16": {
+      "name": "regex-automata",
+      "version": "0.4.16",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/regex-automata/regex-automata-0.4.16.crate",
+      "sha256": "8fcfdb36bda0c880c5931cdc7a2bcdc8ba4556847b9d912bca70bc94708711ad",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+      ]
+    },
+    "regex-syntax-0.8.11": {
+      "name": "regex-syntax",
+      "version": "0.8.11",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/regex-syntax/regex-syntax-0.8.11.crate",
+      "sha256": "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+        "74db5baf44a41b1000312c673544b3374e4198af5605c7f9080a402cec42cfa3"
+      ]
+    },
+    "rgb-0.8.53": {
+      "name": "rgb",
+      "version": "0.8.53",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/rgb/rgb-0.8.53.crate",
+      "sha256": "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4",
+      "inventory": "canvas",
+      "notices": [
+        "457b464bc0fba8a3d67d2458569104f5611869f0c1563a1a12d9c51a0bca9261"
+      ]
+    },
+    "rustc-demangle-0.1.27": {
+      "name": "rustc-demangle",
+      "version": "0.1.27",
+      "license": "MIT/Apache-2.0",
+      "source": "https://static.crates.io/crates/rustc-demangle/rustc-demangle-0.1.27.crate",
+      "sha256": "b50b8869d9fc858ce7266cce0194bd74df58b9d0e3f6df3a9fc8eb470d95c09d",
+      "inventory": "rust-std",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      ]
+    },
+    "rustc-hash-2.1.3": {
+      "name": "rustc-hash",
+      "version": "2.1.3",
+      "license": "Apache-2.0 OR MIT",
+      "source": "https://static.crates.io/crates/rustc-hash/rustc-hash-2.1.3.crate",
+      "sha256": "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "rustc-literal-escaper-0.0.8": {
+      "name": "rustc-literal-escaper",
+      "version": "0.0.8",
+      "license": "Apache-2.0 OR MIT",
+      "source": "https://static.crates.io/crates/rustc-literal-escaper/rustc-literal-escaper-0.0.8.crate",
+      "sha256": "bfe6f213fb658c8fb95baabd5420393438cf5a98d707f5dd701d9197c705f71e",
+      "inventory": "rust-std",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "rustversion-1.0.23": {
+      "name": "rustversion",
+      "version": "1.0.23",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/rustversion/rustversion-1.0.23.crate",
+      "sha256": "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "serde-1.0.229": {
+      "name": "serde",
+      "version": "1.0.229",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/serde/serde-1.0.229.crate",
+      "sha256": "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "serde_core-1.0.229": {
+      "name": "serde_core",
+      "version": "1.0.229",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/serde_core/serde_core-1.0.229.crate",
+      "sha256": "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "serde_derive-1.0.229": {
+      "name": "serde_derive",
+      "version": "1.0.229",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/serde_derive/serde_derive-1.0.229.crate",
+      "sha256": "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "serde_json-1.0.151": {
+      "name": "serde_json",
+      "version": "1.0.151",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/serde_json/serde_json-1.0.151.crate",
+      "sha256": "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "shlex-2.0.1": {
+      "name": "shlex",
+      "version": "2.0.1",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/shlex/shlex-2.0.1.crate",
+      "sha256": "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba",
+      "inventory": "canvas",
+      "notices": [
+        "4455bf75a91154108304cb283e0fea9948c14f13e20d60887cf2552449dea3b1",
+        "553fffcd9b1cb158bc3e9edc35da85ca5c3b3d7d2e61c883ebcfa8a65814b583"
+      ]
+    },
+    "siphasher-1.0.3": {
+      "name": "siphasher",
+      "version": "1.0.3",
+      "license": "MIT/Apache-2.0",
+      "source": "https://static.crates.io/crates/siphasher/siphasher-1.0.3.crate",
+      "sha256": "8ee5873ec9cce0195efcb7a4e9507a04cd49aec9c83d0389df45b1ef7ba2e649",
+      "inventory": "canvas",
+      "notices": [
+        "c962ee4d1d05ddc138b202b2540219ebc57893fcf97b364852094a9a94ce1365"
+      ]
+    },
+    "slab-0.4.12": {
+      "name": "slab",
+      "version": "0.4.12",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/slab/slab-0.4.12.crate",
+      "sha256": "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5",
+      "inventory": "canvas",
+      "notices": [
+        "8ce0830173fdac609dfb4ea603fdc002c2f4af0dc9b1a005653f5da9cf534b18"
+      ]
+    },
+    "smallvec-1.15.2": {
+      "name": "smallvec",
+      "version": "1.15.2",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/smallvec/smallvec-1.15.2.crate",
+      "sha256": "8ed6a63f02c8539c91a8685a86f4099661ba3da017932f6ebbea6de3f0fa7c90",
+      "inventory": "canvas",
+      "notices": [
+        "0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9",
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4"
+      ]
+    },
+    "syn-2.0.119": {
+      "name": "syn",
+      "version": "2.0.119",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/syn/syn-2.0.119.crate",
+      "sha256": "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "syn-3.0.3": {
+      "name": "syn",
+      "version": "3.0.3",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/syn/syn-3.0.3.crate",
+      "sha256": "53e9bae58849f64dfa4f5d5ae372c8341f7305f82a3868709269343628b659a3",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "thiserror-2.0.19": {
+      "name": "thiserror",
+      "version": "2.0.19",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/thiserror/thiserror-2.0.19.crate",
+      "sha256": "09a43598840e33d5b0331f38c5e30d13bb11c11210a4b58f0d9b18a5a5eefcd9",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "thiserror-impl-2.0.19": {
+      "name": "thiserror-impl",
+      "version": "2.0.19",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/thiserror-impl/thiserror-impl-2.0.19.crate",
+      "sha256": "43cbfe0cf76104d42a574802844187e84a305e531ed54455f11fbde0f10541cd",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e"
+      ]
+    },
+    "tokio-1.53.1": {
+      "name": "tokio",
+      "version": "1.53.1",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/tokio/tokio-1.53.1.crate",
+      "sha256": "202caea871b69668250d242070849eb495be178ed697a3e98aebce5bc81a0bed",
+      "inventory": "canvas",
+      "notices": [
+        "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552"
+      ]
+    },
+    "tokio-stream-0.1.19": {
+      "name": "tokio-stream",
+      "version": "0.1.19",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/tokio-stream/tokio-stream-0.1.19.crate",
+      "sha256": "a3d06f0b082ba57c26b79407372e57cf2a1e28124f78e9479fe80322cf53420b",
+      "inventory": "canvas",
+      "notices": [
+        "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552"
+      ]
+    },
+    "unicode-ident-1.0.24": {
+      "name": "unicode-ident",
+      "version": "1.0.24",
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "source": "https://static.crates.io/crates/unicode-ident/unicode-ident-1.0.24.crate",
+      "sha256": "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e",
+        "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1"
+      ]
+    },
+    "unicode-segmentation-1.13.3": {
+      "name": "unicode-segmentation",
+      "version": "1.13.3",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/unicode-segmentation/unicode-segmentation-1.13.3.crate",
+      "sha256": "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d",
+        "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
+      ]
+    },
+    "uuid-1.24.0": {
+      "name": "uuid",
+      "version": "1.24.0",
+      "license": "Apache-2.0 OR MIT",
+      "source": "https://static.crates.io/crates/uuid/uuid-1.24.0.crate",
+      "sha256": "bf3923a6f5c4c6382e0b653c4117f48d631ea17f38ed86e2a828e6f7412f5239",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "436bc5a105d8e57dcd8778730f3754f7bf39c14d2f530e4cde4bd2d17a83ec3d"
+      ]
+    },
+    "vsimd-0.8.0": {
+      "name": "vsimd",
+      "version": "0.8.0",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/vsimd/vsimd-0.8.0.crate",
+      "sha256": "5c3082ca00d5a5ef149bb8b555a72ae84c9c59f7250f013ac822ac2e49b19c64",
+      "inventory": "canvas",
+      "notices": [
+        "14e66de892a0e218a4d60b2cc41a17a28080c46621d812fa2471983d8c524748"
+      ]
+    },
+    "wasm-bindgen-0.2.126": {
+      "name": "wasm-bindgen",
+      "version": "0.2.126",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/wasm-bindgen/wasm-bindgen-0.2.126.crate",
+      "sha256": "4b067c0c11094aef6b7a801c1e34a26affafdf3d051dba08456b868789aaf9a4",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      ]
+    },
+    "wasm-bindgen-macro-0.2.126": {
+      "name": "wasm-bindgen-macro",
+      "version": "0.2.126",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/wasm-bindgen-macro/wasm-bindgen-macro-0.2.126.crate",
+      "sha256": "167ce5e579f6bcf889c4f7175a8a5a585de84e8ff93976ce393efa5f2837aab1",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      ]
+    },
+    "wasm-bindgen-macro-support-0.2.126": {
+      "name": "wasm-bindgen-macro-support",
+      "version": "0.2.126",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/wasm-bindgen-macro-support/wasm-bindgen-macro-support-0.2.126.crate",
+      "sha256": "f3997c7839262f4ef12cf90b818d6340c18e80f263f1a94bf157d0ec4420380e",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      ]
+    },
+    "wasm-bindgen-shared-0.2.126": {
+      "name": "wasm-bindgen-shared",
+      "version": "0.2.126",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/wasm-bindgen-shared/wasm-bindgen-shared-0.2.126.crate",
+      "sha256": "dc1b4cb0cc549fcf58d7dfc081778139b3d283a081644e833e84682ad71cea24",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      ]
+    },
+    "web-time-1.1.0": {
+      "name": "web-time",
+      "version": "1.1.0",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/web-time/web-time-1.1.0.crate",
+      "sha256": "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb",
+      "inventory": "canvas",
+      "notices": [
+        "485215d5d9408bdaed32850aac9e7e3f7b2cca1af0c6a7d8c39c9a5bb83a7af1",
+        "f428305bbf2e70fbd807af0f3c7ac1b7acfb95311640f451e9d2e48db6d7e96b"
+      ]
+    },
+    "weezl-0.1.12": {
+      "name": "weezl",
+      "version": "0.1.12",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/weezl/weezl-0.1.12.crate",
+      "sha256": "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88",
+      "inventory": "canvas",
+      "notices": [
+        "143368af9701a24ebaf89fe5310ad8116ca71e8e99f17415c0dd893f6a256ae4",
+        "776aa6f89099bf24a9bceac4b7d9ad8946c017161de770698b5a5cc8de0254a6"
+      ]
+    },
+    "windows-link-0.2.1": {
+      "name": "windows-link",
+      "version": "0.2.1",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://static.crates.io/crates/windows-link/windows-link-0.2.1.crate",
+      "sha256": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
+      "inventory": "canvas",
+      "notices": [
+        "3d4ada4e04d153d74f5bc4e5e6aebd12ef20077716529c36089dc07f14fd0dcf",
+        "cb3b46a575dd9b39f881706288addc2e61e94c54658993da30cee083c0bb336f"
+      ]
+    },
+    "zmij-1.0.23": {
+      "name": "zmij",
+      "version": "1.0.23",
+      "license": "MIT",
+      "source": "https://static.crates.io/crates/zmij/zmij-1.0.23.crate",
+      "sha256": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b",
+      "inventory": "canvas",
+      "notices": [
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      ]
+    }
+  },
+  "observedRustPaths": [
+    "addr2line-0.25.1",
+    "aho-corasick-1.1.4",
+    "base64-simd-0.8.0",
+    "cfb-0.14.0",
+    "color_quant-1.1.0",
+    "cssparser-0.38.0",
+    "gif-0.14.2",
+    "gimli-0.32.3",
+    "hashbrown-0.17.1",
+    "itoa-1.0.18",
+    "memchr-2.8.3",
+    "miniz_oxide-0.8.9",
+    "napi-3.12.1",
+    "nom-8.0.0",
+    "num_cpus-1.17.0",
+    "regex-1.13.1",
+    "regex-automata-0.4.16",
+    "regex-syntax-0.8.11",
+    "rustc-demangle-0.1.27",
+    "smallvec-1.15.2",
+    "tokio-1.53.1",
+    "weezl-0.1.12"
+  ],
+  "mpl": {
+    "archive": "progressive-cms-canvas-1.0.9-mpl-sources.zip",
+    "sha256": "714d842724bc4679b6074892839d7197c86e8c6c28dfcd61479208b134e9cab0",
+    "bytes": 92537,
+    "packages": [
+      "cssparser-0.38.0",
+      "cssparser-color-0.6.0",
+      "cssparser-macros-0.7.0",
+      "dtoa-short-0.3.5"
+    ]
+  },
+  "notices": {
+    "file": "THIRD_PARTY_CANVAS_INVARIANT.txt",
+    "sha256": "24ecf02830d2a0c1f9f42c8861e09942be67c045d04823ea5701e38585587f2d",
+    "bytes": 450010,
+    "distinctTexts": 109
+  }
+}

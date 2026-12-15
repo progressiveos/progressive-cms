@@ -13,7 +13,9 @@ Issues and pull requests are open for review. A contribution is not automaticall
    git commit -s -m "docs: clarify installation"
    ```
 
-The sign-off records that you have the right to submit the contribution under the license stated for the project. Contributions accepted into the first-party project are offered under Apache License 2.0. There is no required Contributor License Agreement (CLA). Read the [Developer Certificate of Origin 1.1](https://developercertificate.org/) and the project's [license information](licensing.md).
+Submit first-party changes to this release under `AGPL-3.0-only`, the same terms recipients receive. Identify reused code, its source, license and notices, including applicable Apache 2.0 attribution from earlier releases. Obtain permission from the actual rights holder when required, including your employer if applicable.
+
+Your [Developer Certificate of Origin 1.1](https://developercertificate.org/) sign-off records your right to contribute. You retain any copyright you hold. Signing off neither assigns copyright nor gives the project blanket authority to relicense contributions. No Contributor License Agreement (CLA) is required. A future license outside the existing grant would need a separate legal basis, such as permission from the relevant rights holders. See [licensing and source access](licensing.md).
 
 Pull requests are reviewed before merge. Opening one does not promise acceptance, a release date, or a particular product direction.
 

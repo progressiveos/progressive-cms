@@ -1,5 +1,7 @@
 # Skill: progressive-cms-extension-developer
 
+SPDX-License-Identifier: AGPL-3.0-only
+
 **Version:** 2.0.0 · **Core:** `>=1.0.0-rc.1 <2.0.0` · **Extension Contract:** `2.0`
 
 Build trusted Progressive CMS extensions against the supported public SDK.
@@ -60,3 +62,5 @@ and the relevant topic in [`references/INDEX.md`](../references/INDEX.md) first.
 
 See `extensions/progressive-media-unsplash`, `progressive-media-runware`,
 `progressive-prompt-enhancer`.
+
+Preserve the source offer at `/.well-known/pcms-source` when changing the site. For modified network versions offer the actual corresponding source to all remote users, including changes and build instructions. Keep private data and credentials out of the archive.

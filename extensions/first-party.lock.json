@@ -4,131 +4,131 @@
     {
       "id": "progressive-media.openrouter",
       "dir": "extensions/progressive-media-openrouter",
-      "version": "1.0.4",
-      "content_sha256": "1ce7daeaa373aff4954963ed8ea4e5e7cee7d897f531041216a0a223be7187f8",
+      "version": "1.0.5",
+      "content_sha256": "aa59ad69437cfb86da6812dade39e4c990cf456cd75f527c9a0315bd16afdfbd",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-media-openrouter-1.0.4.tar.gz",
-        "sha256": "86f6a9f91dfcf0a35e85e063e37282029806df43b55ddfdae43687bf706ecb66"
+        "tarball": "../progressive-cms-extensions/dist/progressive-media-openrouter-1.0.5.tar.gz",
+        "sha256": "69e2af7732c199fbacdb191682bded5a346768ad8e01b8bdc2086ad7f08aaf55"
       }
     },
     {
       "id": "progressive-media.pexels",
       "dir": "extensions/progressive-media-pexels",
-      "version": "1.0.4",
-      "content_sha256": "f0a33b8f9efdf67bfbee0b71fe554e20701f92c1fefd3d24209efa641ed15bb7",
+      "version": "1.0.5",
+      "content_sha256": "6efbcdb28c9dd234ee172b1b5a3a67fe8f8b6b5bff0256ea6b38b765fa8824f8",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-media-pexels-1.0.4.tar.gz",
-        "sha256": "ed5ee16c62834a27454742fa9a95ec4f856f035325d86951c34df8ad680308cd"
+        "tarball": "../progressive-cms-extensions/dist/progressive-media-pexels-1.0.5.tar.gz",
+        "sha256": "dcf4bd82292b12a9cb40746eeae6e8d660dacfc06aa30d1cde3a094a1ebcd3ad"
       }
     },
     {
       "id": "progressive-media.runware",
       "dir": "extensions/progressive-media-runware",
-      "version": "1.0.4",
-      "content_sha256": "4d11782042a987356314c5db8e09c48281783f7edc30c6a7702b7b7f5dfc8e6a",
+      "version": "1.0.5",
+      "content_sha256": "c27b9e799bfb84a0ca90329ac561ed9a1f169ffb71d7f839ef2fb98e67b763e2",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-media-runware-1.0.4.tar.gz",
-        "sha256": "cb7dd7ce18b38bf7bdae1d4687a9405aeda50cd3189bdbd463d978a1b168b3c7"
+        "tarball": "../progressive-cms-extensions/dist/progressive-media-runware-1.0.5.tar.gz",
+        "sha256": "72a547564c37bfbdb1f8cad5b8dd9dcbe7292b03dde4aeb32c7014debe252f11"
       }
     },
     {
       "id": "progressive-media.unsplash",
       "dir": "extensions/progressive-media-unsplash",
-      "version": "1.0.4",
-      "content_sha256": "5bd0222fd087669a804137546db3feaa96d2f072533609a8f95f22d74ee75a01",
+      "version": "1.0.5",
+      "content_sha256": "6b5464dd3c92fff418a64a2e0d735fbc11762528a3f1b3a0072f8d992c6dd648",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-media-unsplash-1.0.4.tar.gz",
-        "sha256": "ce79e621e1b593d4827ab56ee64df63383f31f0aad9262d93be1276af9b6b701"
+        "tarball": "../progressive-cms-extensions/dist/progressive-media-unsplash-1.0.5.tar.gz",
+        "sha256": "568f0055dac79a8c93231a42af309b145e451f1a9ace2bf5801ac1c3126caf38"
       }
     },
     {
       "id": "progressive-payments.alipay",
       "dir": "extensions/progressive-payments-alipay",
-      "version": "1.0.7",
-      "content_sha256": "1e17bd895cd89f38b955113d1627a8393a8c0fa04c813e03776b6b21676bf0fa",
+      "version": "1.0.8",
+      "content_sha256": "4e782c1128e0804a4f918aa2349d50bd2267b969e8a85cbeecd85abac7c622ed",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-payments-alipay-1.0.7.tar.gz",
-        "sha256": "4c625ad4efff0e2a51cd2ae02dfdb8f7c949adcf6900e7c9197345acb49a66ed"
+        "tarball": "../progressive-cms-extensions/dist/progressive-payments-alipay-1.0.8.tar.gz",
+        "sha256": "25e88debb4e20320b2d0363aa5ecf1e5441348ab2b22cdd4f4b6329586cc9559"
       }
     },
     {
       "id": "progressive-payments.paypal",
       "dir": "extensions/progressive-payments-paypal",
-      "version": "1.0.7",
-      "content_sha256": "95c013251854eb67c58814cf4992fac69d138cc2c6466eb1b0fb04ba96bb3f4a",
+      "version": "1.0.8",
+      "content_sha256": "5293dfe819e20e118387cdcf97077e941b208cd50cc6bf96db187d9c8ea0a881",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-payments-paypal-1.0.7.tar.gz",
-        "sha256": "6ba9bc456088fe7b408f290cb5518072171c1f2fb886c8c7219344d4c5c59fbd"
+        "tarball": "../progressive-cms-extensions/dist/progressive-payments-paypal-1.0.8.tar.gz",
+        "sha256": "5cc0b15082c42f78c29401876b68b6b8e486d2f4b66ae1995f592db549486735"
       }
     },
     {
       "id": "progressive-payments.stripe",
       "dir": "extensions/progressive-payments-stripe",
-      "version": "1.0.7",
-      "content_sha256": "068a5395bc9aa879ec425872811acd94be6afeba469d8f420c4fc3795802bd2a",
+      "version": "1.0.8",
+      "content_sha256": "5b7633267258f74dbd43f3bc5779e900cfe13bd22de15630e8cba75e0060163e",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-payments-stripe-1.0.7.tar.gz",
-        "sha256": "80a678cafe25ce44043cea0960248d4af1510e6634bd28fc85dda15633cebcb3"
+        "tarball": "../progressive-cms-extensions/dist/progressive-payments-stripe-1.0.8.tar.gz",
+        "sha256": "9a93cbfaff2082c02f9a253b9b329a5390722c34610f313321630574d8a3a147"
       }
     },
     {
       "id": "progressive-payments.tabby",
       "dir": "extensions/progressive-payments-tabby",
-      "version": "1.0.7",
-      "content_sha256": "1a91eeae6248d03da0a1645b08845423fc81f3d0f98a8b4e586ae850ea71d7ed",
+      "version": "1.0.8",
+      "content_sha256": "4357e5443367b3521905d01ec26fe9ec0de46b807042b0fb98107a2ed00eee8a",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-payments-tabby-1.0.7.tar.gz",
-        "sha256": "d85729aa7ce8c5be5c159bea6aeff60f97b20bbe6b0734a36fec8f19c2076193"
+        "tarball": "../progressive-cms-extensions/dist/progressive-payments-tabby-1.0.8.tar.gz",
+        "sha256": "7d866f798a52b8c53849f96993bdff1fc80cd75ad6964910ae213934b6f51365"
       }
     },
     {
       "id": "progressive-payments.tbank",
       "dir": "extensions/progressive-payments-tbank",
-      "version": "1.0.9",
-      "content_sha256": "430da1d53326a9ae4e3fedfd5e4103ced03a63967362e138c74e57ad3879d599",
+      "version": "1.0.10",
+      "content_sha256": "ffd4dc7b80f85e92f18e788f782bbdd578aa2946ab401ddef8142e7a5bfebff3",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-payments-tbank-1.0.9.tar.gz",
-        "sha256": "92a2c312cc3c10e45ad98f59e53b162a24cbff187e7b3f14c40b9bd3252a2f66"
+        "tarball": "../progressive-cms-extensions/dist/progressive-payments-tbank-1.0.10.tar.gz",
+        "sha256": "cfbe5d7a2c373b7ed0be6b62304f41b8ad897a63cf9aa55c695bda0109ab531b"
       }
     },
     {
       "id": "progressive-payments.yookassa",
       "dir": "extensions/progressive-payments-yookassa",
-      "version": "1.0.12",
-      "content_sha256": "38efcdd81a50befe7919deb29d2275cabdc22f66c7b8eb80723be940bb3e798d",
+      "version": "1.0.13",
+      "content_sha256": "258d32ac6e8fb34a2283c63066784b1e99170af01f2d9c53b7c7b550ecda5836",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-payments-yookassa-1.0.12.tar.gz",
-        "sha256": "560fc8c611f8da2162cbd278d23c28beb237d6167091123ed08e37e38e3b56e0"
+        "tarball": "../progressive-cms-extensions/dist/progressive-payments-yookassa-1.0.13.tar.gz",
+        "sha256": "37a027cbbfa4cacc6ae0ef866fc63cc5b1ba994582064a5e264463767fb8193f"
       }
     },
     {
       "id": "progressive.prompt-enhancer",
       "dir": "extensions/progressive-prompt-enhancer",
-      "version": "1.0.4",
-      "content_sha256": "898c7821ffa4977319d38153e79883612108bd1efe3f1b5820580d0032847320",
+      "version": "1.0.5",
+      "content_sha256": "52b7fe3783bf16aca39436c47125d80dd7e94234786185db0e940d465ffd3f95",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-prompt-enhancer-1.0.4.tar.gz",
-        "sha256": "265198b4b0c684192893fb45ab90e1e08d7923be9b0bdb2ace63e7a25c864561"
+        "tarball": "../progressive-cms-extensions/dist/progressive-prompt-enhancer-1.0.5.tar.gz",
+        "sha256": "91e4364efa2c4f6407acf3247a83147ea1c2a42b58982a7abe65af31dc651b31"
       }
     },
     {
       "id": "progressive.site-migration",
       "dir": "extensions/progressive-site-migration",
-      "version": "1.0.5",
-      "content_sha256": "5d3141c72f3cece1b43a5088edcfa4826d52618ab783464ac67c4433dd185c41",
+      "version": "1.0.6",
+      "content_sha256": "1e8db9de078ccf47f02f615366e23afbfb56a43226b6198d18a00ee889e3f39d",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-site-migration-1.0.5.tar.gz",
-        "sha256": "e974ac8738ea4f28402beb43712c2d9075f82950bdbcc524df1057eb1c97ee91"
+        "tarball": "../progressive-cms-extensions/dist/progressive-site-migration-1.0.6.tar.gz",
+        "sha256": "7f69d9a1f994e4c2c1835f76128ce28543b4dd5f69d91062b140acf23ae4801d"
       }
     },
     {
       "id": "progressive.web-research",
       "dir": "extensions/progressive-web-research",
-      "version": "1.0.5",
-      "content_sha256": "a680f2bba272d1649bbe5e5a4b6d1376214b217851fe18393d9077ee48aac113",
+      "version": "1.0.6",
+      "content_sha256": "85ecafda0cdcca14c4262e04fd45ce340af9026b420d5d8cfaba33a345d54d85",
       "source": {
-        "tarball": "../progressive-cms-extensions/dist/progressive-web-research-1.0.5.tar.gz",
-        "sha256": "ed3a3ccbc9c0cab05bbb2868208b067b9401f8a56737f25310311b6d01eeac24"
+        "tarball": "../progressive-cms-extensions/dist/progressive-web-research-1.0.6.tar.gz",
+        "sha256": "8c36d63c7021cf8ad1b6a0ceddf85ed3844868dc0b76fdd5b179ac0847fbf515"
       }
     }
   ]

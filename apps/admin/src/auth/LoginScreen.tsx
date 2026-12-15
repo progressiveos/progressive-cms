@@ -209,6 +209,10 @@ export function LoginScreen() {
             <a href={t("copyright_url")} target="_blank" rel="noreferrer">
               {t("copyright_label")}
             </a>
+            {" · "}
+            <a href="/.well-known/pcms-source" target="_blank" rel="noreferrer">
+              {t("source_code")}
+            </a>
           </p>
           <p className="pcms-login__version">
             Progressive CMS{PCMS_VERSION === "" ? "" : ` · v${PCMS_VERSION}`}
@@ -295,6 +299,10 @@ export function LoginScreen() {
         <p className="pcms-copyright">
           <a href={t("copyright_url")} target="_blank" rel="noreferrer">
             {t("copyright_label")}
+          </a>
+          {" · "}
+          <a href="/.well-known/pcms-source" target="_blank" rel="noreferrer">
+            {t("source_code")}
           </a>
         </p>
         <p className="pcms-login__version">

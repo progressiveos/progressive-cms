@@ -3,6 +3,7 @@
 // en: Messages keeps both dictionaries key-complete at compile time.
 export const ru = {
   app_title: "Progressive CMS — Админ",
+  source_code: "Исходный код",
   copyright_label: "© Progressive OS · p-os.ru",
   copyright_url: "https://p-os.ru",
   skip_to_content: "Перейти к основному содержимому",

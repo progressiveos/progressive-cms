@@ -1,7 +1,7 @@
 # Progressive CMS documentation
 
 <!-- cms-current:start -->
-Current Progressive CMS release: **RC42** (`1.0.0-rc.42`).
+Current Progressive CMS release: **RC43** (`1.0.0-rc.43`).
 <!-- cms-current:end -->
 
 Public Markdown documentation, agent workflows and official Skills for the current Progressive CMS release. Start with the task guides below; historical introductions and compatibility boundaries are retained in [versioning and compatibility](compatibility.md). Release-specific source and documentation pins are recorded in immutable release metadata. Read the installed target’s reported version before authoring.
@@ -25,7 +25,7 @@ English is the primary documentation language. [Russian translation is partial](
 - [Admin editing and Analytics](admin.md) · [REST API](rest-api.md) · [API operations](api-reference.md) · [CLI](cli.md) · [MCP and agents](agents.md)
 - [Security and permissions](security.md) · [Errors and recovery](errors.md) · [Operations](operations.md) · [Extensions](extensions.md) · [Payments](payments.md)
 - [Progressive ID sign-in and assignment delivery](progressive-id.md)
-- [Compatibility](compatibility.md) · [Reference](reference.md) · [Release folder inclusion](release-copy.md) · [Material provenance](licensing.md)
+- [Compatibility](compatibility.md) · [Reference](reference.md) · [Release folder inclusion](release-copy.md) · [License change and source access / Лицензия и исходный код](licensing.md)
 
 ## Public Skills and references
 

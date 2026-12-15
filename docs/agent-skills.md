@@ -1,5 +1,7 @@
 # Official Agent Skills: installation and compatibility
 
+These first-party instructions and supplied starter code use [AGPL-3.0-only](licensing.md). If you redistribute a Skill separately, include the full release `LICENSE` and preserve applicable notices. An independent agent that reads instructions or uses CMS interfaces does not inherit the license solely by doing so. Preserve the source offer when customizing a deployment.
+
 Skills provide guidance, not permissions. Three official self-contained Agent Skills are supplied:
 
 | Skill | Purpose | Version |

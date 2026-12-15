@@ -158,6 +158,7 @@ export type ExtensionDispatchResult =
         readonly locale: string;
         readonly markdownTemplate?: string;
         readonly markdownFallback: boolean;
+        readonly publicRead: boolean;
         readonly markdownEligible: boolean;
         readonly requestedMarkdown: boolean;
         readonly explicitMarkdown: boolean;
@@ -795,6 +796,8 @@ export function createExtensionHttpRouter(deps: {
                 message: `view "${viewId}" returned an invalid Markdown projection`,
               };
             }
+            const publicRead =
+              route.visibility === "public" && (facts.method === "GET" || facts.method === "HEAD");
             return {
               kind: "view",
               ...(guestIdentity?.setCookie === undefined
@@ -820,14 +823,11 @@ export function createExtensionHttpRouter(deps: {
                   ? {}
                   : { markdownTemplate: route.markdownTemplate }),
                 markdownFallback: route.markdownFallback,
-                markdownEligible:
-                  route.visibility === "public" &&
-                  (facts.method === "GET" || facts.method === "HEAD"),
+                publicRead,
+                markdownEligible: publicRead,
                 requestedMarkdown:
                   explicitMarkdown ||
-                  (route.visibility === "public" &&
-                    (facts.method === "GET" || facts.method === "HEAD") &&
-                    facts.representation === "markdown"),
+                  (publicRead && facts.representation === "markdown"),
                 explicitMarkdown,
               },
             };

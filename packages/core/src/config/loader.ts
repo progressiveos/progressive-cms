@@ -93,6 +93,7 @@ function applyEnvOverrides(
       continue;
     }
     if (
+      key === "PCMS_SOURCE_OFFER_FILE" ||
       key === "PCMS_API_URL" ||
       key === "PCMS_API_TOKEN" ||
       key === "PCMS_SITE_KEY" ||

@@ -53,6 +53,7 @@ import {
 import { SEARCH_INDEX_VERSION } from "@pcms/search";
 import { THEME_CONTRACT_VERSION } from "@pcms/themes";
 import { checkNativeSourceSupply } from "./check-native-source-supply.mjs";
+import { writeReleaseSbom } from "./release-sbom.mjs";
 import { assertReleaseZipClean, readPreparedOfficialSkillFiles } from "./check-release-zip.mjs";
 import { stageExtensionAssets, validateExtensionAssets } from "./extension-package-assets.mjs";
 import { assertReleaseZipPermissions, packReleaseZip } from "./pack-release-zip.mjs";
@@ -136,6 +137,24 @@ if (gitDirty && process.argv.includes("--require-clean")) {
   );
 }
 
+// Only an explicit, commit-specific archive may be advertised by a release.
+// Other deployments can provide an operator-controlled source offer at runtime.
+const sourceUrl = arg("--source-url");
+if (process.argv.includes("--source-url")) {
+  if (!sourceUrl || !/^https:\/\/[^\s?#]+$/.test(sourceUrl) || gitDirty)
+    fail("--source-url requires a clean tree and a public HTTPS URL without credentials or query");
+  const location = new URL(sourceUrl);
+  if (location.username || location.password || !location.pathname.includes(gitCommit))
+    fail("--source-url must identify this exact source commit in the download path");
+}
+const license = "AGPL-3.0-only";
+const licenseHash = "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0";
+if (
+  createHash("sha256")
+    .update(readFileSync(join(repoRoot, "LICENSE")))
+    .digest("hex") !== licenseHash
+)
+  fail("Expected the complete GNU AGPL version 3 license");
 const composeCheck = spawnSync(process.execPath, ["scripts/compose-first-party.mjs", "check"], {
   cwd: repoRoot,
   stdio: "inherit",
@@ -161,6 +180,7 @@ const rootPackage = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf
 // M17-T001: the release version IS the source version. No --version override —
 // a production artifact must never claim a version the source does not carry
 // (pre-M17 incident: production 0.1.15 built from 0.1.14 source).
+if (rootPackage.license !== license) fail("Product license mismatch");
 const version = rootPackage.version;
 if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version))
   fail(`invalid SemVer version "${version}"`);
@@ -581,7 +601,7 @@ const metadata = createReleaseBuildMetadata({
 });
 writeFileSync(
   join(stage, RELEASE_LAYOUT.buildMetadata),
-  `${JSON.stringify({ ...metadata, ...(sourceComposition === undefined ? {} : { source_composition: sourceComposition }) }, null, 2)}\n`,
+  `${JSON.stringify({ ...metadata, license, sourceUrl, ...(sourceComposition === undefined ? {} : { source_composition: sourceComposition }) }, null, 2)}\n`,
 );
 
 // M17-T002/T004: canonical release manifest — the single document the runtime
@@ -600,6 +620,9 @@ const coreDbMigrations = readdirSync(join(repoRoot, "db/migrations"))
   }));
 const releaseManifest = {
   schema: "pcms-release/1",
+  license,
+  sourceUrl,
+  sbom: "SBOM.cdx.json",
   releaseId,
   version,
   gitCommit,
@@ -734,6 +757,8 @@ if (catalogSmoke.status !== 0) {
     `extension catalog smoke failed (${catalogSmoke.status}):\n${catalogSmoke.stdout}${catalogSmoke.stderr}`,
   );
 }
+
+writeReleaseSbom(stage, releaseManifest);
 
 // --- pack (zip — the product-wide artifact format, registry contract) -------
 console.log("build-release: packing");

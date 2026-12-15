@@ -1,5 +1,7 @@
 # Skill: progressive-cms-operator
 
+SPDX-License-Identifier: AGPL-3.0-only
+
 **Version:** 1.0.3
 **Purpose:** operate a deployed Progressive CMS — discovery, health, config,
 extensions, media providers, maintenance, updates, diagnostics — through the
@@ -202,3 +204,5 @@ Inspect or change them only within the authorized task and actual scopes;
 preserve generation CAS and normal session CSRF/origin checks. The routes,
 permissions and verification behavior are in
 [the Markdown golden path](references/golden-path.md).
+
+Preserve the source offer at `/.well-known/pcms-source` when changing the site. For modified network versions offer the actual corresponding source to all remote users, including changes and build instructions. Keep private data and credentials out of the archive.
