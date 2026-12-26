@@ -1,26 +1,20 @@
-# Progressive CMS
+# <a href="https://github.com/progressiveos/progressive-cms/releases/download/v1.0.0-rc.43/progressive-cms-v1.0.0-rc.43-20261215T033701Z-bfd3098.zip"><img src="apps/admin/public/brand/mark-2026.svg" width="34" alt="Download installer ZIP"></a> Progressive CMS
 
-**Build agency-quality websites with AI agents. Own the result.**
+**Build with an AI agent. Hand off a website your client can edit.**
 
-Progressive CMS is an **agent-native, self-hosted CMS for building, publishing, and maintaining professional websites with AI coding agents on infrastructure you control**. Turn a business brief, design references, and content into a complete, custom website. AI agents can set up Progressive CMS, build themes and pages, organize navigation, prepare SEO, validate changes, and publish the result.
+Give your coding agent a brief and design references. It builds a theme, pages and navigation on your own server. Your client can then change the copy, preview a revision and publish it in Admin without opening an AI tool.
 
-You guide the work and review the output. Once the site is live, you can maintain it through a full CMS Admin interface — with or without an AI agent.
+**[Download the installer ZIP · RC43 · Linux x64](https://github.com/progressiveos/progressive-cms/releases/download/v1.0.0-rc.43/progressive-cms-v1.0.0-rc.43-20261215T033701Z-bfd3098.zip)** · [Installation guide](docs/installation.md) · [Build your first site](docs/first-site.md)
 
-[Get started](#quickstart) · [Build your first site](docs/first-site.md) · [AI agent workflow](docs/agent-workflow.md) · [Documentation](docs/index.md)
+Self-hosted · Public beta · AGPL-3.0-only
 
-*Open source · Self-hosted · Public Beta*
+## Try one page first
 
-## A different cost model for website production
+On an installed site, give your agent the [Site Builder Skill](docs/agent-skills.md) and a short task.
 
-Much of the repetitive work traditionally done by hand can be performed by AI agents using model inference. Teams can focus their time on creative direction, business requirements, and quality control.
+> Draft a services page from my brief. Make the headline, service descriptions and contact button editable in Admin. Show me a preview and wait for approval.
 
-**No per-site CMS license fees. Agent-assisted development shifts much of the production effort toward model usage, infrastructure, creative direction, and human review.** Production costs vary with complexity, model choice, source materials, and human review. The result depends on the brief, the agent's work, and your review; no fixed cost or level of quality is guaranteed by a prompt.
-
-## Your website. Your infrastructure. Your control.
-
-Progressive CMS runs on your own Linux server. Your content, database, media, and themes remain under your control. The resulting website is a normal, editable CMS project that you can operate, modify, and maintain independently.
-
-Developers can build custom themes and integrations. Studios can use agents across website production and hand clients an editable CMS. Business owners retain the site, its source and its data, with freedom to choose who maintains it.
+Open the draft in [Admin](docs/admin.md), change the button text and preview the same page. That’s the workflow your client can take over.
 
 ## Agent-native website development
 
@@ -116,6 +110,18 @@ The full interface maps are published with the source and versioned alongside ea
 | API schema | [API reference](docs/api-reference.md) | [OpenAPI JSON](docs/reference/openapi-v1.json) |
 
 Inspect the installed instance's discovery and OpenAPI when using optional extensions: its active capabilities can differ from the standard release. The maps document their schema and transport limitations explicitly.
+
+## Your website. Your infrastructure. Your control.
+
+Progressive CMS runs on your own Linux server. Your content, database, media, and themes remain under your control. The resulting website is a normal, editable CMS project that you can operate, modify, and maintain independently.
+
+Developers can build custom themes and integrations. Studios can use agents across website production and hand clients an editable CMS. Business owners retain the site, its source and its data, with freedom to choose who maintains it.
+
+## A different cost model for website production
+
+Much of the repetitive work traditionally done by hand can be performed by AI agents using model inference. Teams can focus their time on creative direction, business requirements, and quality control.
+
+**No per-site CMS license fees. Agent-assisted development shifts much of the production effort toward model usage, infrastructure, creative direction, and human review.** Production costs vary with complexity, model choice, source materials, and human review. The result depends on the brief, the agent's work, and your review; no fixed cost or level of quality is guaranteed by a prompt.
 
 ## Architecture and development
 
