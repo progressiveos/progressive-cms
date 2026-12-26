@@ -13,11 +13,18 @@
 // recipients are site users.
 import { randomUUID } from "node:crypto";
 import { recordSecurityEvent } from "@pcms/auth";
-import type { Clock, DbPool } from "@pcms/core";
-import type { MailTransport } from "@pcms/integrations";
+import { type Clock, type DbPool, escapeHtmlString as escapeHtml } from "@pcms/core";
+import { createFormsDomainServices } from "@pcms/forms";
+import {
+  type LeadMailData,
+  type MailTransport,
+  notificationFrame,
+  renderLeadCard,
+} from "@pcms/integrations";
 import type { ApplicationServices, OperationContext } from "./context.js";
 import { requirePermission } from "./context.js";
 import { ApiError } from "./errors.js";
+import { readLeadDetails } from "./lead-details.js";
 
 export const NOTIFICATION_CATEGORIES = ["leads", "forms", "quizzes", "system"] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
@@ -171,7 +178,7 @@ function renderLocalizedEvent(
 function adminPathFor(kind: EventKind): string {
   switch (kind) {
     case "lead":
-      return "/admin/#/leads";
+      return "/admin/#/interactions/leads";
     case "form":
       return "/admin/#/submissions";
     case "quiz":
@@ -188,16 +195,6 @@ function adminPathFor(kind: EventKind): string {
 const LINK_LABELS: Readonly<Record<NotificationLocale, string>> = {
   ru: "Открыть в админке",
   en: "Open in Admin",
-};
-
-const FOOTER_LABELS: Readonly<Record<NotificationLocale, string>> = {
-  ru: "Отправлено движком Progressive CMS · Административные уведомления сайта",
-  en: "Sent by the Progressive CMS engine · Site administrative notifications",
-};
-
-const SUBJECT_PREFIXES: Readonly<Record<NotificationLocale, string>> = {
-  ru: "{site}: ",
-  en: "{site}: ",
 };
 
 const DIGEST_SUBJECTS: Readonly<Record<NotificationLocale, string>> = {
@@ -279,6 +276,10 @@ async function loadSettings(pool: DbPool): Promise<NotificationSettings> {
 // ---------------------------------------------------------------------------
 // Operator settings surface
 // ---------------------------------------------------------------------------
+
+export async function notificationSiteName(pool: DbPool): Promise<string> {
+  return (await loadSettings(pool)).site_name;
+}
 
 export async function getNotificationSettingsOp(
   app: ApplicationServices,
@@ -525,59 +526,33 @@ async function pollSources(app: { pool: DbPool; clock: Clock }): Promise<{ inser
   };
 
   await sweep("leads", async (cursor) => {
+    // Queue routing metadata only. Resolve personal details at delivery time
+    // so corrections, erasure and per-form recipient rules are respected.
     const rows = await app.pool.query<{
       id: string;
       created_at: Date;
-      status: string;
-      name: string | null;
-      email: string | null;
-      phone: string | null;
-      summary: string;
-      source_type: string;
-      source_id: string;
+      title: string | null;
+      form_definition_id: string | null;
     }>(
-      `SELECT l.id, l.created_at, l.status, l.name, l.email, l.phone, l.summary, l.source_type, l.source_id
+      `SELECT l.id, l.created_at, s.form_definition_id, COALESCE(d.title,q.title) AS title
        FROM forms_leads l
+       LEFT JOIN forms_submissions s ON l.source_type='FORM_SUBMISSION' AND s.id=l.source_id
+       LEFT JOIN forms_form_definitions d ON d.id=s.form_definition_id
+       LEFT JOIN forms_quiz_runs r ON l.source_type='QUIZ_RUN' AND r.id=l.source_id
+       LEFT JOIN forms_quiz_definitions q ON q.id=r.quiz_definition_id
        WHERE (l.created_at, l.id) > ($1, $2)
        ORDER BY l.created_at, l.id LIMIT ${SWEEP_BATCH}`,
       [cursor.at, cursor.id],
     );
-    // Resolve human source titles for the batch (form or quiz definition).
-    const formIds = new Set<string>();
-    for (const row of rows.rows) {
-      if (row.source_type === "FORM_SUBMISSION") formIds.add(row.source_id);
-    }
-    const titles = new Map<string, string>();
-    if (formIds.size > 0) {
-      const defs = await app.pool.query<{ id: string; title: string; form_definition_id: string }>(
-        `SELECT s.id, d.title, s.form_definition_id
-         FROM forms_submissions s JOIN forms_form_definitions d ON d.id = s.form_definition_id
-         WHERE s.id = ANY($1::uuid[])`,
-        [[...formIds]],
-      );
-      for (const row of defs.rows) titles.set(row.id, row.title);
-    }
     return {
-      rows: rows.rows.map((row) => {
-        const isForm = row.source_type === "FORM_SUBMISSION";
-        const sourceTitle = isForm ? (titles.get(row.source_id) ?? "Форма") : "Quiz";
-        return {
-          category: "leads" as const,
-          event_type: "LeadCreated",
-          data: (
-            [
-              ["source", sourceTitle],
-              ["name", row.name ?? ""],
-              ["email", row.email ?? ""],
-              ["phone", row.phone ?? ""],
-              ["lead_status", row.status],
-            ] as const
-          ).filter(([, value]) => value !== ""),
-          form_definition_id: isForm ? row.source_id : null,
-          at: row.created_at,
-          id: row.id,
-        };
-      }),
+      rows: rows.rows.map((row) => ({
+        category: "leads" as const,
+        event_type: "LeadCreated",
+        data: row.title ? [["source", row.title] as const] : [],
+        form_definition_id: row.form_definition_id,
+        at: row.created_at,
+        id: row.id,
+      })),
     };
   });
 
@@ -802,33 +777,21 @@ async function loadPrefs(
   return map;
 }
 
-/** Branded notification e-mail (inline styles only — mail clients strip
- * <style>). Light card on soft background, dark header with the site
- * wordmark, category chips, per-event field tables. */
-/** Official PCMS mark (apps/admin/public/brand/pcms-logo.svg), inlined as a
- * data URI: e-mail clients strip <style> and often block remote images; a
- * data URI renders in most clients and degrades to the wordmark elsewhere. */
-const PCMS_LOGO_DATA_URI =
-  "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+PHN2ZyB3aWR0aD0iMzIyLjY5MDA5IiBoZWlnaHQ9IjMwMi4zMzk3OCIgdmlld0JveD0iMCAwIDMyMi42OTAwOSAzMDIuMzM5NzgiIHZlcnNpb249IjEuMSIgaWQ9InN2ZzMwIiB4bWxuczppbmtzY2FwZT0iaHR0cDovL3d3dy5pbmtzY2FwZS5vcmcvbmFtZXNwYWNlcy9pbmtzY2FwZSIgeG1sbnM6c29kaXBvZGk9Imh0dHA6Ly9zb2RpcG9kaS5zb3VyY2Vmb3JnZS5uZXQvRFREL3NvZGlwb2RpLTAuZHRkIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnN2Zz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxkZWZzIGlkPSJkZWZzMjQiPjxyYWRpYWxHcmFkaWVudCBpZD0iZ3JhZC1iYW5uZXIiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiBjeD0iMjkwIiBjeT0iLTUwIiByPSIzNzAiPjxzdG9wIG9mZnNldD0iMC40MiIgc3RvcC1jb2xvcj0iIzUyZjljZiIgaWQ9InN0b3AyIiAvPjxzdG9wIG9mZnNldD0iMC41NSIgc3RvcC1jb2xvcj0iIzIzZjJlMCIgaWQ9InN0b3A0IiAvPjxzdG9wIG9mZnNldD0iMC43MCIgc3RvcC1jb2xvcj0iIzAwZDRmNCIgaWQ9InN0b3A2IiAvPjxzdG9wIG9mZnNldD0iMC44NSIgc3RvcC1jb2xvcj0iIzAwOTdmYyIgaWQ9InN0b3A4IiAvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzAwNzFmYiIgaWQ9InN0b3AxMCIgLz48L3JhZGlhbEdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iZ3JhZC1sZWciIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4MT0iMjgwIiB5MT0iMjA4IiB4Mj0iOTgiIHkyPSI0MTIiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzAxODVhYSIgaWQ9InN0b3AxMyIgLz48c3RvcCBvZmZzZXQ9IjAuMjUiIHN0b3AtY29sb3I9IiMwMTUxODkiIGlkPSJzdG9wMTUiIC8+PHN0b3Agb2Zmc2V0PSIwLjUiIHN0b3AtY29sb3I9IiMwNTM2NmUiIGlkPSJzdG9wMTciIC8+PHN0b3Agb2Zmc2V0PSIwLjc1IiBzdG9wLWNvbG9yPSIjMGM0ODc2IiBpZD0ic3RvcDE5IiAvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzEyNzRhMyIgaWQ9InN0b3AyMSIgLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48IS0tIGJhY2tncm91bmQgLS0+PCEtLSBsb2dvIG1hcms6IHN0eWxpemVkIFIgLS0+PGcgaWQ9ImxvZ28tbWFyayIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTEwMiwtOTcpIj48IS0tIGJhbm5lciArIGFycm93ICsgdGFpbCBiYW5kIC0tPjxwYXRoIGlkPSJiYW5uZXItYXJyb3ciIGZpbGw9InVybCgjZ3JhZC1iYW5uZXIpIiBkPSJNIDE3OC4zNiw5OS42NyBRIDE4MSw5NyAxODQuNzYsOTcgaCAxNDAuODEgcSA0LjQzLDAgNy4xMywzLjUxIGwgODkuODMsMTE2LjY4IFEgNDI3LDIyMyA0MjIuMjIsMjI4LjU1IEwgMzMwLjY0LDMzNC45NCBRIDMyOCwzMzggMzIzLjk2LDMzOC4wNiBMIDIyMy40LDMzOS42NyBRIDIwMywzNDAgMjE2LjUyLDMyNC43MSBsIDg4LjQzLC0xMDAgUSAzMTAsMjE5IDMwNS4yLDIxMy4wOCBMIDI4Mi43LDE4NS4zMyBRIDI4MCwxODIgMjc1LjcxLDE4MiBIIDExOC41NSBxIC0yMS41NSwwIC02LjQsLTE1LjMzIHoiIHN0eWxlPSJmaWxsOnVybCgjZ3JhZC1iYW5uZXIpIiAvPjwhLS0gZGlhZ29uYWwgbGVnIHN0cm9rZSAtLT48cGF0aCBpZD0ibGVnIiBmaWxsPSJ1cmwoI2dyYWQtbGVnKSIgZD0iTSAxODYuNCwyMDYuNDUgUSAxODksMjA0IDE5Mi41NywyMDQgaCA3OS43NCBxIDIwLjY5LDAgNi41OSwxNS4xNCBMIDExNy41OCwzOTIuMjcgUSAxMDIsNDA5IDEwMiwzODYuMTQgdiAtOTYuMjYgcSAwLC0zLjg4IDIuODMsLTYuNTQgeiIgc3R5bGU9ImZpbGw6dXJsKCNncmFkLWxlZykiIC8+PC9nPjwvc3ZnPg==";
+interface MailEvent {
+  readonly event_type: string;
+  readonly data: readonly Pair[];
+  readonly created_at: Date;
+  readonly lead?: LeadMailData & { readonly id: string };
+}
 
 export function renderNotificationEmail(input: {
   readonly locale: NotificationLocale;
   readonly siteName: string;
   /** Primary-domain origin; without it the e-mail renders without links. */
   readonly origin?: string | null;
-  readonly events: readonly {
-    readonly event_type: string;
-    readonly data: readonly Pair[];
-    readonly created_at: Date;
-  }[];
+  readonly events: readonly MailEvent[];
 }): { readonly html: string; readonly text: string } {
   const locale = input.locale;
-  const escapeHtml = (value: string): string =>
-    value
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
   const chipColors: Readonly<Record<string, string>> = {
     Лид: "#0f766e",
     Lead: "#0f766e",
@@ -885,52 +848,24 @@ export function renderNotificationEmail(input: {
     </td></tr>`;
   };
 
-  const eventsHtml = input.events.map(eventCard).join("");
-  const html = `<!doctype html>
-<html lang="${locale}"><body style="margin:0;padding:0;background:#eef2f7;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:24px 0;">
-<tr><td align="center">
-  <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
-    <tr><td style="padding:0 8px 12px 8px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#101828;border-radius:12px 12px 0 0;border-collapse:separate;">
-        <tr>
-          <td style="padding:18px 20px;">
-            <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-              <td style="padding-right:10px;vertical-align:middle;"><img src="${PCMS_LOGO_DATA_URI}" width="26" height="24" alt="" style="display:block;border:0;" /></td>
-              <td style="vertical-align:middle;">
-                <span style="color:#ffffff;font:700 17px/1.3 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;">${escapeHtml(input.siteName)}</span>
-                <span style="display:inline-block;margin-left:10px;padding:2px 10px;border-radius:999px;background:#ffffff1a;color:#cbd5e1;font:500 12px/1.6 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;border:1px solid #ffffff2e;">Progressive CMS</span>
-              </td>
-            </tr></table>
-          </td>
-        </tr>
-      </table>
-    </td></tr>
-    <tr><td style="padding:0 8px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;border-radius:0 0 12px 12px;border-collapse:separate;padding:12px 0 4px 0;">
-        ${eventsHtml}
-      </table>
-    </td></tr>
-    <tr><td style="padding:10px 8px 4px 8px;color:#94a3b8;font:400 12px/1.6 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;">
-      ${FOOTER_LABELS[locale]}
-    </td></tr>
-  </table>
-</td></tr></table>
-</body></html>`;
-
-  const text = input.events
-    .map((event) => {
-      const kind: EventKind = KIND_BY_EVENT_TYPE[event.event_type] ?? "update";
-      const localized = renderLocalizedEvent(kind, locale, event.data);
-      const lines = localized.fields.map(([label, value]) => `  ${label}: ${value}`).join("\n");
-      const link =
-        input.origin === undefined || input.origin === null
-          ? ""
-          : `\n  ${LINK_LABELS[locale]}: ${input.origin}${adminPathFor(kind)}`;
-      return `${localized.title}${localized.summary ? `\n${localized.summary}` : ""}${lines ? `\n${lines}` : ""}${link}`;
-    })
-    .join("\n\n");
-  return { html, text: `${input.siteName} — Progressive CMS\n\n${text}\n` };
+  const cards = input.events.map((event) => {
+    if (event.lead) return renderLeadCard(event.lead, event.lead.id, input.origin, locale);
+    const kind: EventKind = KIND_BY_EVENT_TYPE[event.event_type] ?? "update";
+    const localized = renderLocalizedEvent(kind, locale, event.data);
+    const lines = localized.fields.map(([label, value]) => `  ${label}: ${value}`).join("\n");
+    const link =
+      input.origin === undefined || input.origin === null
+        ? ""
+        : `\n  ${LINK_LABELS[locale]}: ${input.origin}${adminPathFor(kind)}`;
+    return {
+      html: eventCard(event),
+      text: `${localized.title}${localized.summary ? `\n${localized.summary}` : ""}${lines ? `\n${lines}` : ""}${link}`,
+    };
+  });
+  return {
+    html: notificationFrame(locale, input.siteName, cards.map((card) => card.html).join("")),
+    text: `${input.siteName} — Progressive CMS\n\n${cards.map((card) => card.text).join("\n\n")}\n`,
+  };
 }
 
 async function sendToUser(
@@ -943,7 +878,7 @@ async function sendToUser(
   await transport.send({
     to: user.email,
     ...(from === undefined ? {} : { from }),
-    subject,
+    subject: subject.replace(/[\r\n]+/g, " "),
     text: body.text,
     html: body.html,
   });
@@ -954,6 +889,31 @@ export interface NotificationsSweepStats {
   readonly immediate_sent: number;
   readonly digests_sent: number;
 }
+
+type QueuedEvent = {
+  id: string;
+  category: NotificationCategory;
+  event_type: string;
+  source_id: string;
+  data: unknown;
+  form_definition_id: string | null;
+  created_at: Date;
+};
+
+// Before the fix, some pending events stored a submission id in the form
+// column. Resolve their actual destination before selecting any recipient.
+// No stale contact snapshot may be used for deleted or blocked leads.
+const eventSelection = `SELECT e.id, e.category, e.event_type, e.source_id, e.data, e.created_at,
+    COALESCE(s.form_definition_id,e.form_definition_id) AS form_definition_id
+  FROM notification_events e
+  LEFT JOIN forms_leads l ON l.id=CASE WHEN e.event_type='LeadCreated' THEN e.source_id::uuid END
+  LEFT JOIN forms_submissions s ON l.source_type='FORM_SUBMISSION' AND s.id=l.source_id
+  LEFT JOIN forms_quiz_runs r ON l.source_type='QUIZ_RUN' AND r.id=l.source_id
+  LEFT JOIN interaction_privacy_subjects p ON p.entity_id=l.source_id
+    AND p.entity=CASE WHEN l.source_type='FORM_SUBMISSION' THEN 'submission' ELSE 'quiz_run' END
+  WHERE (e.event_type <> 'LeadCreated' OR (l.id IS NOT NULL AND
+    s.anonymized_at IS NULL AND r.anonymized_at IS NULL AND
+    p.blocked IS NOT TRUE AND p.erased IS NOT TRUE))`;
 
 /** Worker entry: sweep sources → queue, deliver immediate, advance digests.
  * Safe to run concurrently with itself (send-row PK dedupe; dispatch jobs
@@ -1009,18 +969,27 @@ export async function sweepNotificationsOp(app: {
   };
 
   // Immediate + digest-eligible events inside the retry window.
-  const pending = await app.pool.query<{
-    id: string;
-    category: NotificationCategory;
-    event_type: string;
-    data: unknown;
-    form_definition_id: string | null;
-    created_at: Date;
-  }>(
-    `SELECT id, category, event_type, data, form_definition_id, created_at
-     FROM notification_events
-     WHERE created_at > now() - ($1 || ' days')::interval
-     ORDER BY created_at, id LIMIT 500`,
+  const domain = createFormsDomainServices(app.pool);
+  const resolved = new Map<string, MailEvent>();
+  const mailEvent = async (event: QueuedEvent): Promise<MailEvent> => {
+    const cached = resolved.get(event.id);
+    if (cached) return cached;
+    const base = { event_type: event.event_type, created_at: event.created_at };
+    if (event.event_type !== "LeadCreated") return { ...base, data: (event.data as Pair[]) ?? [] };
+    const lead = await domain.leads.getLead(event.source_id);
+    const details = await readLeadDetails(domain, lead);
+    const item: MailEvent = {
+      ...base,
+      data: details ? [["source", details.title]] : [],
+      lead: { ...lead, details },
+    };
+    resolved.set(event.id, item);
+    return item;
+  };
+  const pending = await app.pool.query<QueuedEvent>(
+    `${eventSelection}
+     AND e.created_at > now() - ($1 || ' days')::interval
+     ORDER BY e.created_at, e.id LIMIT 500`,
     [String(WINDOW_DAYS)],
   );
 
@@ -1053,24 +1022,19 @@ export async function sweepNotificationsOp(app: {
       if (digestMinutes > 0) continue; // digest users get the sweep below
       if (sentPairs.has(`${event.id}|${user.user_id}`)) continue;
       const locale = pref?.locale ?? "ru";
-      const localized = renderLocalizedEvent(
-        KIND_BY_EVENT_TYPE[event.event_type] ?? "update",
-        locale,
-        (event.data as Pair[]) ?? [],
-      );
-      const body = renderNotificationEmail({
-        locale,
-        siteName: siteName,
-        origin: app.origin ?? null,
-        events: [
-          {
-            event_type: event.event_type,
-            data: (event.data as Pair[]) ?? [],
-            created_at: event.created_at,
-          },
-        ],
-      });
       try {
+        const item = await mailEvent(event);
+        const localized = renderLocalizedEvent(
+          KIND_BY_EVENT_TYPE[event.event_type] ?? "update",
+          locale,
+          item.data,
+        );
+        const body = renderNotificationEmail({
+          locale,
+          siteName,
+          origin: app.origin ?? null,
+          events: [item],
+        });
         await sendToUser(transport, undefined, user, `${siteName}: ${localized.title}`, body);
         sentPairs.add(`${event.id}|${user.user_id}`);
         await app.pool.query(
@@ -1079,12 +1043,9 @@ export async function sweepNotificationsOp(app: {
           [event.id, user.user_id],
         );
         immediateSent += 1;
-      } catch (error) {
+      } catch {
         // Leave unsent; the next sweep retries inside the window.
-        console.error(
-          `[notifications] immediate send failed (${event.id} → ${user.user_id}):`,
-          error instanceof Error ? error.message : String(error),
-        );
+        console.error(`[notifications] immediate send failed (${event.id} → ${user.user_id})`);
       }
     }
   }
@@ -1102,17 +1063,9 @@ export async function sweepNotificationsOp(app: {
     const since = state.rows[0]?.digest_since ?? new Date(0);
     const now = app.clock.now();
     if (now.getTime() - since.getTime() < intervalMs) continue;
-    const events = await app.pool.query<{
-      id: string;
-      category: NotificationCategory;
-      event_type: string;
-      form_definition_id: string | null;
-      data: unknown;
-      created_at: Date;
-    }>(
-      `SELECT e.id, e.category, e.event_type, e.form_definition_id, e.data, e.created_at
-       FROM notification_events e
-       WHERE e.created_at >= $1 AND e.created_at <= $2
+    const events = await app.pool.query<QueuedEvent>(
+      `${eventSelection}
+       AND e.created_at >= $1 AND e.created_at <= $2
          AND NOT EXISTS (
            SELECT 1 FROM notification_sends s WHERE s.notification_id = e.id AND s.user_id = $3
          )
@@ -1139,15 +1092,13 @@ export async function sweepNotificationsOp(app: {
     try {
       if (eligible.length > 0) {
         const locale = pref.locale;
+        const items: MailEvent[] = [];
+        for (const event of eligible) items.push(await mailEvent(event));
         const body = renderNotificationEmail({
           locale,
-          siteName: siteName,
+          siteName,
           origin: app.origin ?? null,
-          events: eligible.map((event) => ({
-            event_type: event.event_type,
-            data: (event.data as Pair[]) ?? [],
-            created_at: event.created_at,
-          })),
+          events: items,
         });
         const grouped = new Map<string, number>();
         for (const event of eligible) {
@@ -1175,11 +1126,8 @@ export async function sweepNotificationsOp(app: {
         `UPDATE user_notification_prefs SET digest_since = $2, updated_at = now() WHERE user_id = $1`,
         [user.user_id, now],
       );
-    } catch (error) {
-      console.error(
-        `[notifications] digest send failed (${user.user_id}):`,
-        error instanceof Error ? error.message : String(error),
-      );
+    } catch {
+      console.error(`[notifications] digest send failed (${user.user_id})`);
     }
   }
 

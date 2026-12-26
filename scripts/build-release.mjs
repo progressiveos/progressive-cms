@@ -4,7 +4,8 @@
 // Produces a deterministic, traceable release artifact from a clean checkout:
 //
 //   build/release/<release-id>/          staged release root (npm ci --omit=dev)
-//   build/release/progressive-cms-<release-id>.tar.gz      + .sha256
+//   build/release/progressive-cms-<release-id>.zip + .sha256 (development)
+//   build/release/progressive-cms-v<version>-linux-x64.zip + .sha256 (public)
 //
 // The artifact carries compiled server code (plain Node, no tsx), the Admin
 // SPA bundle, production dependencies per the committed lockfile, migration
@@ -56,7 +57,11 @@ import { checkNativeSourceSupply } from "./check-native-source-supply.mjs";
 import { writeReleaseSbom } from "./release-sbom.mjs";
 import { assertReleaseZipClean, readPreparedOfficialSkillFiles } from "./check-release-zip.mjs";
 import { stageExtensionAssets, validateExtensionAssets } from "./extension-package-assets.mjs";
-import { assertReleaseZipPermissions, packReleaseZip } from "./pack-release-zip.mjs";
+import {
+  assertReleaseZipPermissions,
+  packReleaseZip,
+  releaseZipName,
+} from "./pack-release-zip.mjs";
 import { pruneReleaseDependencyTests } from "./prune-release-dependency-tests.mjs";
 import {
   isAllowedReleasePath,
@@ -217,6 +222,23 @@ if (sourceComposition !== undefined) {
 }
 const builtAt = sourceComposition ? new Date(sourceComposition.builtAtUtc) : new Date();
 const releaseId = createReleaseId({ version, builtAt, commit: gitCommit });
+const artifactName = releaseZipName(version, releaseId, sourceUrl, () =>
+  readFileSync(join(repoRoot, "README.md"), "utf8"),
+);
+if (artifactName !== `progressive-cms-${releaseId}.zip`) {
+  if (
+    process.platform !== "linux" ||
+    process.arch !== "x64" ||
+    composition !== "standard" ||
+    sourceComposition
+  )
+    fail("The public installer requires the standard Linux x64 distribution");
+  if (
+    existsSync(join(outRoot, artifactName)) ||
+    existsSync(join(outRoot, `${artifactName}.sha256`))
+  )
+    fail("Use a fresh output directory for a public installer");
+}
 const stage = join(outRoot, releaseId);
 const packageNames = new Set(
   readdirSync(join(repoRoot, "packages"), { withFileTypes: true })
@@ -762,7 +784,7 @@ writeReleaseSbom(stage, releaseManifest);
 
 // --- pack (zip — the product-wide artifact format, registry contract) -------
 console.log("build-release: packing");
-const artifactPath = join(outRoot, `progressive-cms-${releaseId}.zip`);
+const artifactPath = join(outRoot, artifactName);
 await packReleaseZip(outRoot, releaseId, artifactPath, sourceComposition ? builtAt : undefined);
 assertReleaseZipPermissions(artifactPath);
 sh("unzip", ["-tq", artifactPath]);
@@ -804,14 +826,11 @@ if (docsSummary !== null) {
 }
 const artifact = readFileSync(artifactPath);
 const sha256 = createHash("sha256").update(artifact).digest("hex");
-writeFileSync(
-  join(outRoot, `progressive-cms-${releaseId}.zip.sha256`),
-  `${sha256}  progressive-cms-${releaseId}.zip\n`,
-);
+writeFileSync(`${artifactPath}.sha256`, `${sha256}  ${artifactName}\n`);
 
 const sizeBytes = statSync(artifactPath).size;
 console.log(`build-release: ${releaseId}`);
 console.log(`build-release: commit ${gitCommit}${gitDirty ? " (DIRTY tree)" : ""}`);
 console.log(
-  `build-release: artifact progressive-cms-${releaseId}.zip (${(sizeBytes / 1048576).toFixed(1)} MiB, sha256 ${sha256})`,
+  `build-release: artifact ${artifactName} (${(sizeBytes / 1048576).toFixed(1)} MiB, sha256 ${sha256})`,
 );

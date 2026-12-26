@@ -66,6 +66,7 @@ export {
   LEAD_EMAIL_ACTION,
   type MailTransport,
 } from "./email.js";
+export { type LeadMailData, notificationFrame, renderLeadCard } from "./lead-mail.js";
 export {
   INTEGRATION_ERROR_CODES,
   IntegrationError,

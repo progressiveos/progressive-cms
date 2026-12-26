@@ -232,7 +232,11 @@ export function createIntegrationDispatcher(deps: {
         const projected = await source.projectExecution({
           aggregate: execRequest.aggregate,
           id: aggregateId,
-          fields: execRequest.fields,
+          // Pending v1/v2 requests must not depend on reloading a submission.
+          fields:
+            delivery.bodyRevision <= 2
+              ? execRequest.fields.filter((field) => field !== "hq_initial_message")
+              : execRequest.fields,
         });
         if (projected === null) {
           await fail({
@@ -246,7 +250,7 @@ export function createIntegrationDispatcher(deps: {
       }
       const ctx: ActionExecutionContext = {
         instance,
-        ...(delivery.bodyRevision === 2 ? { bodyRevision: 2 } : {}),
+        bodyRevision: delivery.bodyRevision,
         secrets,
         ...(executionProjection === undefined ? {} : { projection: executionProjection }),
       };
@@ -308,7 +312,11 @@ export function createIntegrationDispatcher(deps: {
           // later retry of this delivery replays byte-identical bytes even
           // after the connection flag flips.
           const instanceForRevision = await instances.get(action.instanceId);
-          const bodyRevision = instanceForRevision?.config["send_attribution"] === true ? 2 : 1;
+          const withAttribution = instanceForRevision?.config["send_attribution"] === true;
+          const fullIntake =
+            instanceForRevision?.connectorType === "progressive-hq" &&
+            action.actionType === "intake_lead";
+          const bodyRevision = fullIntake ? (withAttribution ? 4 : 3) : withAttribution ? 2 : 1;
           // The projection is consulted only when the mapping needs it —
           // pure-metadata events never touch the injected boundary.
           let projection: Record<string, unknown> | null = null;

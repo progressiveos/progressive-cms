@@ -1,3 +1,10 @@
+export function publicInstaller(version: string): { name: string; url: string; link: string };
+export function releaseZipName(
+  version: string,
+  releaseId: string,
+  sourceUrl: string | undefined,
+  readReadme: () => string,
+): string;
 export function packReleaseZip(
   outRoot: string,
   releaseId: string,

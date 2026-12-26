@@ -235,83 +235,85 @@ export function RevisionsTab(props: {
                   </td>
                   <td>{formatDateTime(row.created_at)}</td>
                   <td>{row.sealed_at === null ? "—" : formatDateTime(row.sealed_at)}</td>
-                  <td className="pcms-actions-row pcms-revisions-actions">
-                    {previous === undefined ? null : (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void showDiff(previous.id, row.id)}
-                      >
-                        {t("revisions_compare")}
-                      </Button>
-                    )}
-                    <span className="pcms-menu-wrap">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-haspopup="menu"
-                        aria-label={t("tree_actions")}
-                        onClick={(event) => {
-                          const anchor = event.currentTarget;
-                          setMenuAnchor(anchor);
-                          setMenuRow(menuRow === row.id ? null : row.id);
-                        }}
-                      >
-                        <Icon name="menu" />
-                      </Button>
-                      {menuRow === row.id && menuAnchor !== null ? (
-                        <Popover
-                          open
-                          onClose={() => setMenuRow(null)}
-                          anchor={menuAnchor}
-                          align="end"
+                  <td>
+                    <div className="pcms-actions-row pcms-revisions-actions">
+                      {previous === undefined ? null : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void showDiff(previous.id, row.id)}
                         >
-                          <div role="menu" aria-label={t("tree_actions")}>
-                            {row.state === "SEALED" ? (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="pcms-menu__item"
-                                onClick={() => {
-                                  setMenuRow(null);
-                                  void createDraftFrom(row.id);
-                                }}
-                              >
-                                <Icon name="duplicate" /> {t("revisions_draft_from")}
-                              </button>
-                            ) : null}
-                            {row.state === "SEALED" && auth.can("publication.rollback") ? (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="pcms-menu__item pcms-menu__item--danger"
-                                onClick={() => {
-                                  setMenuRow(null);
-                                  setRollbackError(null);
-                                  setRollbackTarget(row);
-                                }}
-                              >
-                                <Icon name="history" /> {t("revisions_rollback")}
-                              </button>
-                            ) : null}
-                            {!isCurrentPublished && auth.can("content.edit") ? (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="pcms-menu__item pcms-menu__item--danger"
-                                onClick={() => {
-                                  setMenuRow(null);
-                                  setDeleteError(null);
-                                  setDeleteTarget(row);
-                                }}
-                              >
-                                <Icon name="delete" /> {t("revisions_delete")}
-                              </button>
-                            ) : null}
-                          </div>
-                        </Popover>
-                      ) : null}
-                    </span>
+                          {t("revisions_compare")}
+                        </Button>
+                      )}
+                      <span className="pcms-menu-wrap">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-haspopup="menu"
+                          aria-label={t("tree_actions")}
+                          onClick={(event) => {
+                            const anchor = event.currentTarget;
+                            setMenuAnchor(anchor);
+                            setMenuRow(menuRow === row.id ? null : row.id);
+                          }}
+                        >
+                          <Icon name="menu" />
+                        </Button>
+                        {menuRow === row.id && menuAnchor !== null ? (
+                          <Popover
+                            open
+                            onClose={() => setMenuRow(null)}
+                            anchor={menuAnchor}
+                            align="end"
+                          >
+                            <div role="menu" aria-label={t("tree_actions")}>
+                              {row.state === "SEALED" ? (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="pcms-menu__item"
+                                  onClick={() => {
+                                    setMenuRow(null);
+                                    void createDraftFrom(row.id);
+                                  }}
+                                >
+                                  <Icon name="duplicate" /> {t("revisions_draft_from")}
+                                </button>
+                              ) : null}
+                              {row.state === "SEALED" && auth.can("publication.rollback") ? (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="pcms-menu__item pcms-menu__item--danger"
+                                  onClick={() => {
+                                    setMenuRow(null);
+                                    setRollbackError(null);
+                                    setRollbackTarget(row);
+                                  }}
+                                >
+                                  <Icon name="history" /> {t("revisions_rollback")}
+                                </button>
+                              ) : null}
+                              {!isCurrentPublished && auth.can("content.edit") ? (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="pcms-menu__item pcms-menu__item--danger"
+                                  onClick={() => {
+                                    setMenuRow(null);
+                                    setDeleteError(null);
+                                    setDeleteTarget(row);
+                                  }}
+                                >
+                                  <Icon name="delete" /> {t("revisions_delete")}
+                                </button>
+                              ) : null}
+                            </div>
+                          </Popover>
+                        ) : null}
+                      </span>
+                    </div>
                   </td>
                 </tr>
               );

@@ -26,6 +26,7 @@ export const HQ_INTAKE_EVENT_TYPE = "intake.received";
 
 /** Fields the intake action needs from the execution projection. */
 export const HQ_LEAD_PROJECTION_FIELDS = [
+  "hq_initial_message",
   "presentation",
   "attribution",
   "name",
@@ -52,6 +53,7 @@ export function hqIntakeEnvelope(input: {
   readonly leadId: string;
   readonly sourceSite: string;
   readonly projection: Readonly<Record<string, unknown>>;
+  readonly useFullMessage?: boolean;
   /** MKT-010: send data.attribution (the lead's frozen snapshot; null when
    * the lead predates capture). Keep false until the HQ intake schema accepts
    * the optional field — the current HQ rejects unknown keys (extra=forbid).
@@ -69,18 +71,13 @@ export function hqIntakeEnvelope(input: {
   const sourceType = text(projection["source_type"]);
   const sourceId = text(projection["source_id"]);
   const createdAt = text(projection["created_at"]);
-  // HQ requires initial_message (1..100000); leads without a summary fall
-  // back to a deterministic, stable description so retries stay byte-equal
-  // (same event id + same payload → HQ replays instead of duplicating).
-  // The readable representation (fixed answers of the originating
-  // submission/run) is the message a HQ manager sees; summary is the legacy
-  // fallback. Both are deterministic, so retries stay byte-equal.
+  // Only new deliveries request the full message. Keep historical fallback
+  // bytes unchanged for replay of deliveries queued before the upgrade.
   const initialMessage =
-    text(projection["presentation"]) !== ""
-      ? text(projection["presentation"])
-      : summary !== ""
-        ? summary
-        : `${sourceType || "lead"} ${sourceId || leadId}`;
+    (input.useFullMessage !== false && text(projection["hq_initial_message"])) ||
+    text(projection["presentation"]) ||
+    summary ||
+    `${sourceType || "lead"} ${sourceId || leadId}`;
   const acquisitionSource = (site === "" ? "Progressive CMS" : `Progressive CMS / ${site}`).slice(
     0,
     80,
@@ -268,15 +265,34 @@ export function createProgressiveHqConnectorRuntime(http: OutboundHttp): Connect
         errorMessage: "Invalid contact format for data.phone",
       });
     }
-    // Body format pinned per delivery (MKT-010 review): revision 1 = legacy
-    // envelope, 2 = with data.attribution. Old deliveries keep replaying the
-    // original bytes even after the connection flag flips.
+    const fullIntake = ctx.bodyRevision === 3 || ctx.bodyRevision === 4;
+    if (fullIntake && !text(projection["hq_initial_message"])) {
+      return actionFailed({
+        retryable: false,
+        providerErrorCode: "HQ_MESSAGE_UNAVAILABLE",
+        errorMessage: "Original answers unavailable for data.initial_message",
+      });
+    }
     const envelope = hqIntakeEnvelope({
       leadId,
       sourceSite,
       projection,
-      includeAttribution: ctx.bodyRevision === 2,
+      useFullMessage: fullIntake,
+      includeAttribution: ctx.bodyRevision === 2 || ctx.bodyRevision === 4,
     });
+    // InboundIntakeData counts Unicode code points, not UTF-16 code units.
+    // Reject before signing. A prefix must never be recorded as delivered.
+    const data = envelope["data"] as { initial_message: string };
+    if (
+      data.initial_message.length > 100_000 &&
+      Array.from(data.initial_message).length > 100_000
+    ) {
+      return actionFailed({
+        retryable: false,
+        providerErrorCode: "HQ_MESSAGE_TOO_LONG",
+        errorMessage: "data.initial_message exceeds the HQ limit of 100000 characters",
+      });
+    }
     const body = JSON.stringify(envelope);
     const timestamp = Math.floor(Date.now() / 1000);
     try {

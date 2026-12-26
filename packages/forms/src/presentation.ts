@@ -1,8 +1,9 @@
 // Readable lead representation (PCMS→HQ, owner refinement): the submission's
 // title, labeled questions and answers — built ONCE at lead creation from the
 // fixed answers of that submission/run, stored immutably on the lead, and
-// shipped by the connector as HQ initial_message. Rules pinned here:
-//   - service fields are excluded (hidden_controlled, consent);
+// used for compact previews and legacy HQ retries. New HQ deliveries read
+// full answers from the original interaction. Rules pinned here:
+//   - hidden_controlled fields are excluded; consent is a boolean fact;
 //   - per-answer and total length limits are explicit, deterministic and
 //     marked with a visible truncation marker — never a silent crop;
 //   - empty answers are skipped, answered questions keep definition order.

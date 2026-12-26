@@ -16,7 +16,7 @@ export interface ActionExecutionContext {
    */
   readonly projection?: Readonly<Record<string, unknown>>;
   /** MKT-010: outbound body format pinned on the delivery at materialization
-   * (1 = legacy, 2 = with data.attribution). Connectors MUST build the body
+   * (HQ 1/2 = preview, 3/4 = full, 2/4 include attribution). Build the body
    * from this revision, never from current instance config, so retries of
    * old deliveries replay byte-identical payloads. Absent = revision 1. */
   readonly bodyRevision?: number;

@@ -1,10 +1,10 @@
-# <a href="https://github.com/progressiveos/progressive-cms/releases/download/v1.0.0-rc.43/progressive-cms-v1.0.0-rc.43-20261215T033701Z-bfd3098.zip"><img src="apps/admin/public/brand/mark-2026.svg" width="34" alt="Download installer ZIP"></a> Progressive CMS
+# <a href="https://github.com/progressiveos/progressive-cms/releases/download/v1.0.0-rc.44/progressive-cms-v1.0.0-rc.44-linux-x64.zip"><img src="apps/admin/public/brand/mark-2026.svg" width="34" alt="Download installer ZIP"></a> Progressive CMS
 
 **Build with an AI agent. Hand off a website your client can edit.**
 
 Give your coding agent a brief and design references. It builds a theme, pages and navigation on your own server. Your client can then change the copy, preview a revision and publish it in Admin without opening an AI tool.
 
-**[Download the installer ZIP · RC43 · Linux x64](https://github.com/progressiveos/progressive-cms/releases/download/v1.0.0-rc.43/progressive-cms-v1.0.0-rc.43-20261215T033701Z-bfd3098.zip)** · [Installation guide](docs/installation.md) · [Build your first site](docs/first-site.md)
+**[Download the installer ZIP · RC44 · Linux x64](https://github.com/progressiveos/progressive-cms/releases/download/v1.0.0-rc.44/progressive-cms-v1.0.0-rc.44-linux-x64.zip)** · [Installation guide](docs/installation.md) · [Build your first site](docs/first-site.md)
 
 Self-hosted · Public beta · AGPL-3.0-only
 

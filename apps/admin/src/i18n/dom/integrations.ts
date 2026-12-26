@@ -181,6 +181,8 @@ export const integrations = defineFragment(
       "Подождите немного и обновите результаты. Проверьте, что тестовая заявка принята сайтом и подходит под условия правила.",
     "integrations.action_intake_lead": "Передать заявку в CRM",
     "integrations.action_send_lead_notification": "Отправить заявку по email",
+    "integrations.binding_email_brief":
+      "Краткое уведомление не включает ответы. Чтобы получать контакты, ответы и ссылку на лид, выберите «Отправить заявку по email».",
     "integrations.action_basic_email": "Отправить краткое уведомление по email",
     "integrations.action_notify": "Уведомить вебхук",
     "integrations.action_chat_message": "Отправить сообщение в чат",
@@ -429,6 +431,8 @@ export const integrations = defineFragment(
       "Wait briefly and refresh the results. Verify that the site accepted the test inquiry and it matches the rule.",
     "integrations.action_intake_lead": "Send inquiry to CRM",
     "integrations.action_send_lead_notification": "Send inquiry by email",
+    "integrations.binding_email_brief":
+      "Brief notifications omit answers. Choose “Send inquiry by email” to include contact details, answers and a link to the lead.",
     "integrations.action_basic_email": "Send a brief email notification",
     "integrations.action_notify": "Notify webhook",
     "integrations.action_chat_message": "Send a chat message",

@@ -15,8 +15,8 @@ export type DeliveryStatus =
   | "CANCELLED";
 
 export interface IntegrationDelivery {
-  /** MKT-010: outbound body format pinned at materialization (1 = legacy
-   * intake.received, 2 = with data.attribution). Retries replay the pinned
+  /** Outbound body format pinned at materialization (HQ 1/2 = preview,
+   * 3/4 = full, 2/4 include attribution). Retries replay the pinned
    * revision — flipping the connection flag never changes existing bytes. */
   readonly bodyRevision: number;
   readonly id: StableId;

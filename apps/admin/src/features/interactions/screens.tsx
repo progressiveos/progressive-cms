@@ -2233,6 +2233,14 @@ interface LeadRow {
   readonly email: string | null;
   readonly phone: string | null;
   readonly summary: string;
+  readonly presentation?: string;
+  readonly details?: {
+    readonly title: string;
+    readonly path?: string | null;
+    readonly score?: number | null;
+    readonly outcome?: string | null;
+    readonly answers: readonly { key: string; label: string; value: string | boolean }[];
+  } | null;
   readonly classification: string | null;
   readonly created_at: string;
 }
@@ -2468,7 +2476,9 @@ function LeadDrawer(props: {
             </dd>
           </div>
         ) : null}
-        {lead.summary !== "" ? (
+        {lead.summary &&
+        !lead.details?.answers.some((item) => item.value === lead.summary) &&
+        (!lead.details || !/^(Form ".*"|Quiz \(outcome: .*\))$/.test(lead.summary)) ? (
           <div className="pcms-row">
             <dt>{t("interactions.lead_field_summary")}</dt>
             <dd>{lead.summary}</dd>
@@ -2481,6 +2491,43 @@ function LeadDrawer(props: {
           </div>
         ) : null}
       </dl>
+      {lead.details ? (
+        <>
+          <h3>{lead.details.title}</h3>
+          <dl className="pcms-detail-list">
+            {lead.details.answers.map(({ key, label, value }) => (
+              <div className="pcms-row" key={key}>
+                <dt>{label}</dt>
+                <dd style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                  {typeof value === "boolean"
+                    ? t(value ? "interactions.answer_yes" : "interactions.answer_no")
+                    : value}
+                </dd>
+              </div>
+            ))}
+            {lead.details.path ? (
+              <div className="pcms-row">
+                <dt>{t("interactions.th_source")}</dt>
+                <dd>{lead.details.path}</dd>
+              </div>
+            ) : null}
+            {lead.details.score != null ? (
+              <div className="pcms-row">
+                <dt>{t("interactions.th_score")}</dt>
+                <dd>{lead.details.score}</dd>
+              </div>
+            ) : null}
+            {lead.details.outcome ? (
+              <div className="pcms-row">
+                <dt>{t("interactions.th_outcome")}</dt>
+                <dd>{lead.details.outcome}</dd>
+              </div>
+            ) : null}
+          </dl>
+        </>
+      ) : lead.presentation ? (
+        <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{lead.presentation}</p>
+      ) : null}
       <DeliveryProjectionList deliveries={lead.deliveries} />
       <PrivacyToolsLink entity="lead" id={props.id} />
       <div className="pcms-actions-row">

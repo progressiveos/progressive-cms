@@ -298,6 +298,7 @@ import { API_CONTRACT_VERSION } from "./http/openapi.js";
 import { deliverIndexNowPending, planIndexNowForPublicationEvent } from "./indexnow-ops.js";
 import { entryLocaleAllowed } from "./localization-ops.js";
 import { createMediaProvidersService, type MediaProvidersService } from "./media-providers.js";
+import { notificationSiteName } from "./notifications-ops.js";
 import { createRegistryClient } from "./registry-client.js";
 import {
   type AdminSearchResult,
@@ -2744,6 +2745,7 @@ export function createApplicationServices(input: ApplicationServicesInput): Appl
       "email",
       createEmailConnectorRuntime(input.mailTransport, {
         primaryOrigin,
+        siteName: () => notificationSiteName(pool),
         ...(input.mailVerify === undefined ? {} : { verify: input.mailVerify }),
       }),
     );

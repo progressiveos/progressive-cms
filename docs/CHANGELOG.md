@@ -1,5 +1,9 @@
 # Changelog and release notes
 
+## Inquiry delivery and Admin
+
+Lead emails show available answers and contact details, with a direct link to the lead on HTTPS sites. New Progressive HQ deliveries preserve long responses. Review [recipient and delivery settings](forms.md#configure-inquiry-delivery-in-admin) before upgrading. Admin also keeps table actions aligned in access management, revision history and the publication calendar.
+
 ## License transition
 
 The [release history](compatibility.md#historical-introductions-and-source-provenance) marks the change from Apache 2.0 to `AGPL-3.0-only`. Commercial use and self-hosting remain available. Operators of modified versions can [configure access to matching source](operations.md#source-offer) without a Registry connection. Read the [announcement in English and Russian](licensing.md).

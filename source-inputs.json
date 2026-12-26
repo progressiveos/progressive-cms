@@ -2,8 +2,8 @@
   "schema": "pcms-public-source/1",
   "license": "AGPL-3.0-only",
   "channel": "Public Beta",
-  "version": "1.0.0-rc.43",
-  "core": "5240445a3e3b0a7103af384d96dabe517d1d2dc7",
+  "version": "1.0.0-rc.44",
+  "core": "7a40d661dce00a9b5ba87e734049261b973638c1",
   "extensions": "9d6945eda7096e096da1874513123cb5d55dc5b8",
-  "docs": "e4788c9dfc2eed0d2fc5967660cca297753e0933"
+  "docs": "690ac513a1f8bf68167670462c59ec4853f47655"
 }

@@ -1934,7 +1934,11 @@ function BindingDialog(props: {
                   required
                   {...(draft.actionType === "send_lead_notification"
                     ? { hint: t("integrations.binding_email_approval") }
-                    : {})}
+                    : eventType === "LeadCreated" &&
+                        draft.actionType === "send_message" &&
+                        canReadLeads
+                      ? { hint: t("integrations.binding_email_brief") }
+                      : {})}
                 >
                   <Input
                     name={`email_${index}`}

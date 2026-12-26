@@ -4,8 +4,10 @@
 // node:tls / node:net. Credentials are injected as resolved secret values and
 // are NEVER included in error messages or diagnostics — failures carry the
 // protocol step and the server reply only.
+import { randomUUID } from "node:crypto";
 import { connect as netConnect, type Socket } from "node:net";
 import { type ConnectionOptions, connect as tlsConnect } from "node:tls";
+import { MAIL_LOGO } from "./mail-logo.js";
 
 export interface SmtpOptions {
   readonly host: string;
@@ -46,6 +48,73 @@ function assertNoCrlf(step: string, value: string): void {
   if (value.includes("\r") || value.includes("\n")) {
     throw new SmtpError("SMTP_INVALID_INPUT", step, "CR/LF is not allowed in this field");
   }
+}
+
+// MIME is assembled before DATA framing. Only the built-in mark is embedded,
+// never download customer-supplied URLs or read arbitrary attachment paths.
+function encodedPart(type: string, text: string): string {
+  return [
+    `Content-Type: ${type}; charset="utf-8"`,
+    "Content-Transfer-Encoding: base64",
+    "",
+    Buffer.from(text.replace(/\r\n?|\n/g, "\r\n"))
+      .toString("base64")
+      .match(/.{1,76}/g)
+      ?.join("\r\n") ?? "",
+  ].join("\r\n");
+}
+
+export function smtpContent(text: string | undefined, html: string | undefined): string {
+  if (!html) return ['Content-Type: text/plain; charset="utf-8"', "", text ?? ""].join("\r\n");
+  const alternative = "alt-" + randomUUID();
+  let rich: string;
+  if (html.includes(MAIL_LOGO)) {
+    const related = "rel-" + randomUUID();
+    const cid = randomUUID() + "@pcms.local";
+    rich = [
+      `Content-Type: multipart/related; boundary="${related}"; type="text/html"`,
+      "",
+      `--${related}`,
+      encodedPart("text/html", html.replaceAll(MAIL_LOGO, "cid:" + cid)),
+      `--${related}`,
+      'Content-Type: image/png; name="pcms.png"',
+      "Content-Transfer-Encoding: base64",
+      `Content-ID: <${cid}>`,
+      'Content-Disposition: inline; filename="pcms.png"',
+      "",
+      MAIL_LOGO.slice(MAIL_LOGO.indexOf(",") + 1)
+        .match(/.{1,76}/g)
+        ?.join("\r\n"),
+      `--${related}--`,
+    ].join("\r\n");
+  } else {
+    rich = encodedPart("text/html", html);
+  }
+  return [
+    `Content-Type: multipart/alternative; boundary="${alternative}"`,
+    "",
+    `--${alternative}`,
+    encodedPart("text/plain", text ?? ""),
+    `--${alternative}`,
+    rich,
+    `--${alternative}--`,
+  ].join("\r\n");
+}
+
+function subjectHeader(value: string): string {
+  if (/^[\x20-\x7e]{0,68}$/.test(value)) return value;
+  // RFC 2047: fold between encoded words, never within a UTF-8 character.
+  const words: string[] = [];
+  let part = "";
+  for (const char of value) {
+    if (Buffer.byteLength(part + char) > 42) {
+      words.push(part);
+      part = "";
+    }
+    part += char;
+  }
+  words.push(part);
+  return words.map((word) => `=?UTF-8?B?${Buffer.from(word).toString("base64")}?=`).join("\r\n ");
 }
 
 class SmtpSession {
@@ -240,15 +309,14 @@ class SmtpSession {
     const body = [
       `From: <${envelope}>`,
       `To: <${message.to}>`,
-      `Subject: ${message.subject ?? "(no subject)"}`,
+      `Subject: ${subjectHeader(message.subject ?? "(no subject)")}`,
       `Date: ${new Date().toUTCString()}`,
       `Message-ID: ${messageId}`,
-      'Content-Type: text/plain; charset="utf-8"',
       "MIME-Version: 1.0",
-      "",
-      message.text ?? (message.html === undefined ? "" : "(html content)"),
+      smtpContent(message.text, message.html),
     ]
       .join("\r\n")
+      .replace(/\r\n?|\n/g, "\r\n")
       .replace(/\r\n\./g, "\r\n..");
     this.socket.write(body + "\r\n.\r\n");
     const reply = await this.readReply();

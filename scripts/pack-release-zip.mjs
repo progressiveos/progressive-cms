@@ -1,6 +1,41 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
+const githubDownloads = "https://github.com/progressiveos/progressive-cms/releases/download/";
+
+// The README is part of the commit, so future links cannot include its SHA
+// or the build time. The ZIP root and manifests still carry the full release ID.
+export function publicInstaller(version) {
+  const match = /^\d+\.\d+\.\d+(?:-rc\.(\d+))?$/.exec(version);
+  if (!match) throw new Error(`Invalid public installer version: ${version}`);
+  const name =
+    version === "1.0.0-rc.43"
+      ? "progressive-cms-v1.0.0-rc.43-20261215T033701Z-bfd3098.zip"
+      : `progressive-cms-v${version}-linux-x64.zip`;
+  const label = match[1] ? `RC${match[1]}` : `v${version}`;
+  const url = `${githubDownloads}v${version}/${name}`;
+  return { name, url, link: `[Download the installer ZIP · ${label} · Linux x64](${url})` };
+}
+
+// Only the official GitHub source offer selects the public distribution.
+// Local builds, forks and operator mirrors keep their release-ID filenames.
+export function releaseZipName(version, releaseId, sourceUrl, readReadme) {
+  const localName = `progressive-cms-${releaseId}.zip`;
+  if (!sourceUrl?.startsWith(githubDownloads)) return localName;
+  const installer = publicInstaller(version);
+  if (!sourceUrl.startsWith(`${githubDownloads}v${version}/`))
+    throw new Error("Source and installer must use the same GitHub release tag");
+  if (version === "1.0.0-rc.43" && installer.name !== localName)
+    throw new Error("Cannot reuse the published RC43 installer name");
+  const readme = readReadme();
+  if (
+    !readme.startsWith(`# <a href="${installer.url}">`) ||
+    readme.match(/\[[^\]\n]*\]\([^)]+\)/)?.[0] !== installer.link
+  )
+    throw new Error("Public README must link to this installer first");
+  return installer.name;
+}
+
 /** Packs the staged release directory into the product-wide zip artifact
  * (top-level <releaseId>/ prefix — same layout the tar.gz used to have). */
 export async function packReleaseZip(outRoot, releaseId, artifactPath, builtAt) {

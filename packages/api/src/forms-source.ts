@@ -23,6 +23,7 @@ import {
 } from "@pcms/forms";
 import type { IntegrationProjectionSource } from "@pcms/integrations";
 import { writeOutboxEvent } from "@pcms/publication";
+import { readHqInitialMessage, readLeadDetails } from "./lead-details.js";
 
 export interface FormsSource {
   readonly domain: FormsDomainServices;
@@ -436,6 +437,12 @@ export function createFormsProjectionSource(forms: FormsSource): IntegrationProj
           summary: lead.summary,
           presentation: lead.presentation,
           attribution: lead.attribution,
+          ...(fields.includes("hq_initial_message")
+            ? { hq_initial_message: await readHqInitialMessage(forms.domain, lead) }
+            : {}),
+          ...(fields.includes("details")
+            ? { details: await readLeadDetails(forms.domain, lead) }
+            : {}),
         };
         return Object.fromEntries(Object.entries(full).filter(([key]) => fields.includes(key)));
       } catch (error) {

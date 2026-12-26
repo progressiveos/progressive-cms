@@ -4,6 +4,7 @@
 // deterministic fake. Deliberately no second CMS SMTP configuration
 // subsystem lives here.
 
+import { type LeadMailData, notificationFrame, renderLeadCard } from "./lead-mail.js";
 import type { ConnectorDefinition } from "./connectors.js";
 import {
   type ActionExecutionContext,
@@ -62,7 +63,19 @@ export const emailConnectorDefinition: ConnectorDefinition = {
       executionProjection: {
         aggregate: "lead",
         idFromPayload: "lead_id",
-        fields: ["name", "email", "phone", "summary", "presentation", "source_type", "source_id"],
+        fields: [
+          "name",
+          "email",
+          "phone",
+          "summary",
+          "presentation",
+          "source_type",
+          "details",
+          "classification",
+          "status",
+          "created_at",
+          "attribution",
+        ],
       },
     },
     {
@@ -102,6 +115,7 @@ export function createEmailConnectorRuntime(
   mail: MailTransport,
   options: {
     readonly verify?: () => Promise<unknown>;
+    readonly siteName?: () => Promise<string>;
     readonly primaryOrigin?: () => Promise<string | null>;
   } = {},
 ): ConnectorRuntime {
@@ -131,29 +145,15 @@ export function createEmailConnectorRuntime(
           }
           const id = payload["lead_id"] as string;
           const origin = await options.primaryOrigin?.();
-          const link =
-            origin == null
-              ? ""
-              : `Open lead in Admin: ${origin}/admin/#/interactions/leads?lead=${encodeURIComponent(id)}`;
-          const fields = [
-            ["Name", lead["name"]],
-            ["Email", lead["email"]],
-            ["Phone", lead["phone"]],
-            ["Source", lead["source_type"]],
-            ["Source record", lead["source_id"]],
-          ];
-          const details = fields.flatMap(([label, value]) =>
-            typeof value === "string" && value.trim() !== "" ? [`${label}: ${value}`] : [],
-          );
-          const message = lead["presentation"] || lead["summary"];
+          const site = (await options.siteName?.()) ?? "Progressive CMS";
+          const card = renderLeadCard(lead as LeadMailData, id, origin, "ru");
           const result = await mail.send({
             to: payload["to"] as string,
             ...(from === undefined ? {} : { from }),
             ...(replyTo === undefined ? {} : { replyTo }),
-            subject: `New lead · ${id}`,
-            text: [`Lead ID: ${id}`, ...details, typeof message === "string" ? message : "", link]
-              .filter(Boolean)
-              .join("\n\n"),
+            subject: `${site}: ${card.title}`.replace(/[\r\n]+/g, " "),
+            text: `${site}\n\n${card.text}\n`,
+            html: notificationFrame("ru", site, card.html),
           });
           return actionSucceeded(result.messageId);
         }

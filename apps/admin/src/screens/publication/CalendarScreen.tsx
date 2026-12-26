@@ -211,17 +211,38 @@ export function CalendarScreen() {
                       <div className="pcms-field__error">{entry.lastError}</div>
                     )}
                   </td>
-                  <td className="pcms-actions-row">
-                    {auth.can("publication.schedule") && entry.state === "SCHEDULED" ? (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={busy}
-                          onClick={() => setReschedule(entry)}
-                        >
-                          {t("publication.reschedule")}
-                        </Button>
+                  <td>
+                    <div className="pcms-actions-row">
+                      {auth.can("publication.schedule") && entry.state === "SCHEDULED" ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => setReschedule(entry)}
+                          >
+                            {t("publication.reschedule")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() =>
+                              void run(
+                                () =>
+                                  apiPost(
+                                    `/plans/${entry.planId}/items/${entry.planItemId}/cancel`,
+                                    {},
+                                  ),
+                                t("publication.publish_cancelled"),
+                              )
+                            }
+                          >
+                            {t("publication.cancel_publication")}
+                          </Button>
+                        </>
+                      ) : null}
+                      {auth.can("publication.publish") && entry.state === "SCHEDULED" ? (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -230,36 +251,17 @@ export function CalendarScreen() {
                             void run(
                               () =>
                                 apiPost(
-                                  `/plans/${entry.planId}/items/${entry.planItemId}/cancel`,
+                                  `/plans/${entry.planId}/items/${entry.planItemId}/publish-now`,
                                   {},
                                 ),
-                              t("publication.publish_cancelled"),
+                              t("publication.published_now"),
                             )
                           }
                         >
-                          {t("publication.cancel_publication")}
+                          {t("publication.publish_now")}
                         </Button>
-                      </>
-                    ) : null}
-                    {auth.can("publication.publish") && entry.state === "SCHEDULED" ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy}
-                        onClick={() =>
-                          void run(
-                            () =>
-                              apiPost(
-                                `/plans/${entry.planId}/items/${entry.planItemId}/publish-now`,
-                                {},
-                              ),
-                            t("publication.published_now"),
-                          )
-                        }
-                      >
-                        {t("publication.publish_now")}
-                      </Button>
-                    ) : null}
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               ))}

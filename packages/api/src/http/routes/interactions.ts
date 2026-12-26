@@ -4,6 +4,7 @@
 // audited through the forms audit port (security-event stream); the exported
 // PII lives only in the response body, never in logs or events.
 import type { ApplicationServices } from "../../context.js";
+import { readLeadDetails } from "../../lead-details.js";
 import { leadDeliveryProjection, submissionDeliveryProjection } from "../../lead-deliveries.js";
 import { decodeCursor, pageOf, parsePageRequest } from "../pagination.js";
 import type { ApiRoute } from "../registry.js";
@@ -271,7 +272,8 @@ export function makeInteractionsRoutes(): ApiRoute[] {
         // READ projection over existing IntegrationDelivery records (owner
         // task §62): where this enquiry has already been delivered.
         const deliveries = await leadDeliveryProjection(app.pool, params.leadId);
-        return { status: 200, body: { ...lead, deliveries } };
+        const details = await readLeadDetails(app.formsSource.domain, lead);
+        return { status: 200, body: { ...lead, details, deliveries } };
       },
     },
     {

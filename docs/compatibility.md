@@ -1,7 +1,7 @@
 # Versioning and compatibility
 
 <!-- cms-current:start -->
-Current Progressive CMS release: **RC43** (`1.0.0-rc.43`).
+Current Progressive CMS release: **RC44** (`1.0.0-rc.44`).
 <!-- cms-current:end -->
 
 This guide describes the current product behavior. Historical release introductions below explain provenance; they do not identify the current product or the installed server. Skill versions and minimum compatible CMS ranges are independent of the release label. The authoritative ranges live in the supplied Skill/theme manifests, not copied version numbers in instructions.
@@ -25,6 +25,7 @@ Markdown routes and settings are an optional runtime feature; feature-detect the
 <!-- cms-history:start -->
 | Introduction | Contract / public documentation |
 |---|---|
+| RC44 | Lead notification emails include answers and a direct Admin link. New Progressive HQ intake deliveries preserve long answers. See [Forms](forms.md). |
 | RC43 (`1.0.0-rc.43`) | First public release of Progressive CMS under `AGPL-3.0-only`. RC42 (`1.0.0-rc.42`) was the last public Apache 2.0 release. Earlier Apache grants remain in force. See [licensing and source access](licensing.md). |
 | RC42 | Core schedules its Web restart after Worker postflight and the update handoff commit. YooKassa 1.0.12 supports trusted checkout redirects, fiscal receipt snapshots, partial refund allocation and verified refund notifications. See [Operations](operations.md), [Payments](payments.md) and [Extensions](extensions.md). |
 | RC41 | Progressive ID sign-in and assignment delivery, authenticator setup and reset recovery, site-rooted navigation links, first-render extension translations and bounded Core job history. See [Admin](admin.md), [Progressive ID](progressive-id.md), [Navigation](navigation.md), [Extensions](extensions.md) and [Operations](operations.md). |

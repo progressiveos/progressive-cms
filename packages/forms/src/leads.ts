@@ -30,7 +30,7 @@ export interface LeadRecord {
   readonly email: string | null;
   readonly phone: string | null;
   readonly summary: string;
-  /** Immutable readable submission representation (PCMS→HQ initial_message). */
+  /** Immutable compact preview, also used for legacy HQ retries. */
   readonly presentation: string;
   /** Immutable MKT-010 attribution snapshot (client-declared, server-validated). */
   readonly attribution: AttributionSnapshot | null;
@@ -62,7 +62,7 @@ const MAX_LIST_LIMIT = 200;
 const MAX_SUMMARY_LENGTH = 2000;
 /**
  * Readable submission representation (PCMS→HQ): built once at lead creation,
- * immutable afterwards, sent to HQ as initial_message. Bounded well below the
+ * immutable afterwards, shared by legacy integrations. Bounded well below the
  * HQ 100k limit; overflow truncates with an explicit marker (never silently).
  */
 const MAX_PRESENTATION_LENGTH = 20_000;

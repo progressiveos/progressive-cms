@@ -193,9 +193,9 @@ function PeopleTab() {
                     )}
                   </td>
                   <td>{user.has_confirmed_mfa ? <Badge>{t("access.mfa_badge")}</Badge> : "—"}</td>
-                  <td className="pcms-actions-row">
+                  <td>
                     {auth.can("users.manage") ? (
-                      <>
+                      <div className="pcms-actions-row">
                         <Button
                           size="sm"
                           variant="ghost"
@@ -285,7 +285,7 @@ function PeopleTab() {
                             {t("access.delete")}
                           </Button>
                         ) : null}
-                      </>
+                      </div>
                     ) : null}
                   </td>
                 </tr>
@@ -1196,9 +1196,9 @@ function AccountsTab() {
                         <Badge tone="danger">{t("access.state_disabled")}</Badge>
                       )}
                     </td>
-                    <td className="pcms-actions-row">
+                    <td>
                       {auth.can("tokens.manage") ? (
-                        <>
+                        <div className="pcms-actions-row">
                           <IconButton
                             small
                             icon="key"
@@ -1241,7 +1241,7 @@ function AccountsTab() {
                             label={t("access.delete_account")}
                             onClick={() => askDelete([account.id])}
                           />
-                        </>
+                        </div>
                       ) : null}
                     </td>
                   </tr>
@@ -1382,25 +1382,27 @@ function TokenList(props: { readonly accountId: string }) {
                   <Badge tone="success">{t("access.state_active")}</Badge>
                 )}
               </td>
-              <td className="pcms-actions-row">
+              <td>
                 {token.revoked_at === null ? (
-                  <IconButton
-                    small
-                    variant="danger"
-                    icon="unlink"
-                    label={t("access.revoke_token")}
-                    onClick={async () => {
-                      try {
-                        await apiPost(`/access-tokens/${token.id}/revoke`, {
-                          reason: t("access.revoke_reason"),
-                        });
-                        toast(t("access.token_revoked"), "success");
-                        load();
-                      } catch {
-                        toast(t("access.operation_failed"), "error");
-                      }
-                    }}
-                  />
+                  <div className="pcms-actions-row">
+                    <IconButton
+                      small
+                      variant="danger"
+                      icon="unlink"
+                      label={t("access.revoke_token")}
+                      onClick={async () => {
+                        try {
+                          await apiPost(`/access-tokens/${token.id}/revoke`, {
+                            reason: t("access.revoke_reason"),
+                          });
+                          toast(t("access.token_revoked"), "success");
+                          load();
+                        } catch {
+                          toast(t("access.operation_failed"), "error");
+                        }
+                      }}
+                    />
+                  </div>
                 ) : null}
               </td>
             </tr>
